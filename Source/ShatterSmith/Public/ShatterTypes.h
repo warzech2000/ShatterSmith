@@ -1,0 +1,164 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
+#include "ShatterTypes.generated.h"
+
+class UPhysicalMaterial;
+
+UENUM(BlueprintType)
+enum class EShatterQuality : uint8
+{
+	Low,
+	Medium,
+	High,
+	Epic
+};
+
+UENUM(BlueprintType)
+enum class EShatterSwapMode : uint8
+{
+	SpawnOnBreak,
+	Preloaded,
+	Pooled,
+	RootProxy
+};
+
+UENUM(BlueprintType)
+enum class EShatterDebrisMode : uint8
+{
+	Keep,
+	Fade,
+	RemoveOnSleep,
+	FreezeToInstances
+};
+
+UENUM(BlueprintType)
+enum class EShatterFractureMethod : uint8
+{
+	Voronoi,
+	ClusteredVoronoi,
+	Planar,
+	Radial,
+	Brick
+};
+
+USTRUCT(BlueprintType)
+struct SHATTERSMITH_API FShatterQualityPreset
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Quality", meta = (ClampMin = "1"))
+	int32 MaxActiveCollections = 16;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Quality", meta = (ClampMin = "1"))
+	int32 MaxSimulatedPieces = 512;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Quality", meta = (ClampMin = "0.1"))
+	float DebrisLifetimeScale = 1.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Quality", meta = (ClampMin = "1"))
+	int32 MaxFractureLevel = 2;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Quality")
+	bool bPerPieceEffects = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Quality", meta = (ClampMin = "0", Units = "cm"))
+	float MinCollisionPieceSize = 10.f;
+};
+
+USTRUCT(BlueprintType)
+struct SHATTERSMITH_API FShatterGroupSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Group")
+	EShatterSwapMode SwapMode = EShatterSwapMode::SpawnOnBreak;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Group")
+	EShatterDebrisMode DebrisMode = EShatterDebrisMode::Fade;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Group", meta = (ClampMin = "0", Units = "s", EditCondition = "DebrisMode != EShatterDebrisMode::Keep"))
+	float DebrisLifetime = 8.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Group", meta = (ClampMin = "1"))
+	int32 MaxPieces = 64;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Group")
+	int32 BudgetPriority = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Group", meta = (ClampMin = "0", ClampMax = "1"))
+	float CrumbleAmount = 0.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Collision", meta = (InlineEditConditionToggle))
+	bool bOverrideMinCollisionSize = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Collision", meta = (ClampMin = "0", Units = "cm", EditCondition = "bOverrideMinCollisionSize"))
+	float MinCollisionPieceSize = 10.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects")
+	bool bUseAbilitySystem = false;
+};
+
+USTRUCT(BlueprintType)
+struct SHATTERSMITH_API FShatterMaterialClass
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Material")
+	FText DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fracture")
+	EShatterFractureMethod FractureMethod = EShatterFractureMethod::Voronoi;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fracture", meta = (ClampMin = "2"))
+	int32 BasePieceCount = 12;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fracture", meta = (ClampMin = "0.01"))
+	float StrengthMultiplier = 1.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects", meta = (Categories = "Shatter.Effect"))
+	TMap<FGameplayTag, float> EffectMultipliers;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Detection")
+	TArray<TSoftObjectPtr<UPhysicalMaterial>> PhysicalMaterials;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Detection")
+	TArray<FString> NameKeywords;
+};
+
+USTRUCT(BlueprintType)
+struct SHATTERSMITH_API FShatterSizeClass
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Size")
+	FName Name;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Size", meta = (ClampMin = "1", Units = "cm"))
+	float MaxSize = 100.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Size", meta = (ClampMin = "0.1"))
+	float PieceCountScale = 1.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Size", meta = (ClampMin = "1"))
+	int32 FractureLevels = 1;
+};
+
+USTRUCT(BlueprintType)
+struct SHATTERSMITH_API FShatterUsageClass
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Usage")
+	FName Name;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Usage", meta = (ClampMin = "0.1"))
+	float PieceCountScale = 1.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Usage", meta = (ClampMin = "1"))
+	int32 StrengthStages = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Usage")
+	bool bAllowPartialBreak = false;
+};
