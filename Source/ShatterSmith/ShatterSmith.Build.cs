@@ -15,5 +15,12 @@ public class ShatterSmith : ModuleRules
 			"GameplayTags",
 			"PhysicsCore"
 		});
+
+		PrivateDependencyModuleNames.AddRange(new string[]
+		{
+			"Chaos",
+			"GeometryCollectionEngine",
+			"FieldSystemEngine"
+		});
 	}
 }

@@ -4,6 +4,7 @@
 #include "GameplayTagContainer.h"
 #include "ShatterTypes.generated.h"
 
+class AActor;
 class UPhysicalMaterial;
 
 UENUM(BlueprintType)
@@ -41,6 +42,30 @@ enum class EShatterFractureMethod : uint8
 	Planar,
 	Radial,
 	Brick
+};
+
+USTRUCT(BlueprintType)
+struct SHATTERSMITH_API FShatterHit
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit")
+	FVector Location = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit")
+	FVector Direction = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit", meta = (ClampMin = "0"))
+	float Damage = 0.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit", meta = (ClampMin = "0", Units = "cm"))
+	float Radius = 0.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit", meta = (Categories = "Shatter.Effect"))
+	FGameplayTag Effect;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit")
+	TObjectPtr<AActor> Instigator = nullptr;
 };
 
 USTRUCT(BlueprintType)

@@ -1,0 +1,86 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "GameplayTagContainer.h"
+#include "ShatterTypes.h"
+#include "ShatterBreakableComponent.generated.h"
+
+class AController;
+class UDamageType;
+class UGeometryCollection;
+class UGeometryCollectionComponent;
+class UStaticMeshComponent;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnShatterDamagedSignature, const FShatterHit&, Hit, float, IntegrityLeft);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnShatterBrokenSignature, const FShatterHit&, Hit);
+
+UCLASS(Blueprintable, ClassGroup = (ShatterSmith), meta = (BlueprintSpawnableComponent))
+class SHATTERSMITH_API UShatterBreakableComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UShatterBreakableComponent();
+
+	virtual void BeginPlay() override;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Breakable")
+	TSoftObjectPtr<UGeometryCollection> GeometryCollection;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Breakable", meta = (Categories = "Shatter.Group"))
+	FGameplayTag Group;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Breakable", meta = (Categories = "Shatter.Material"))
+	FGameplayTag MaterialClass;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Breakable", meta = (ClampMin = "1"))
+	float MaxIntegrity = 100.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Breakable")
+	bool bListenToActorDamage = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Break Force", meta = (ClampMin = "0"))
+	float BreakStrain = 500000.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Break Force", meta = (ClampMin = "0"))
+	float BreakImpulse = 300.f;
+
+	UFUNCTION(BlueprintCallable, Category = "ShatterSmith")
+	void ApplyHit(const FShatterHit& Hit);
+
+	UFUNCTION(BlueprintCallable, Category = "ShatterSmith")
+	void Break(const FShatterHit& Hit);
+
+	UFUNCTION(BlueprintPure, Category = "ShatterSmith")
+	bool IsBroken() const { return bBroken; }
+
+	UFUNCTION(BlueprintPure, Category = "ShatterSmith")
+	float GetIntegrity() const { return Integrity; }
+
+	UFUNCTION(BlueprintPure, Category = "ShatterSmith")
+	UGeometryCollectionComponent* GetBrokenCollection() const { return BrokenCollection; }
+
+	UPROPERTY(BlueprintAssignable)
+	FOnShatterDamagedSignature OnDamaged;
+
+	UPROPERTY(BlueprintAssignable)
+	FOnShatterBrokenSignature OnBroken;
+
+private:
+	UFUNCTION()
+	void HandleTakeAnyDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType, AController* InstigatedBy, AActor* DamageCauser);
+
+	UStaticMeshComponent* FindSourceMesh() const;
+
+	UGeometryCollectionComponent* SpawnCollection(UGeometryCollection* Collection, UStaticMeshComponent* SourceMesh);
+
+	void ApplyBreakFields(FShatterHit Hit);
+
+	UPROPERTY()
+	TObjectPtr<UGeometryCollectionComponent> BrokenCollection;
+
+	float Integrity = 0.f;
+
+	bool bBroken = false;
+};
