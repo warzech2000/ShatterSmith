@@ -19,7 +19,14 @@ public class ShatterSmithEditor : ModuleRules
 		{
 			"UnrealEd",
 			"Slate",
-			"SlateCore"
+			"SlateCore",
+			"AssetTools",
+			"AssetRegistry",
+			"Chaos",
+			"GeometryCollectionEngine",
+			"DataflowCore",
+			"PlanarCut",
+			"FractureEngine"
 		});
 	}
 }

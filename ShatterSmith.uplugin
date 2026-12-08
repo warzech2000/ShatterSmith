@@ -37,6 +37,14 @@
 			"Enabled": true
 		},
 		{
+			"Name": "PlanarCut",
+			"Enabled": true
+		},
+		{
+			"Name": "Fracture",
+			"Enabled": true
+		},
+		{
 			"Name": "GameplayAbilities",
 			"Enabled": true
 		}
