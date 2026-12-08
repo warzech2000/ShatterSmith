@@ -32,6 +32,9 @@ UGeometryCollection* FShatterCollectionBuilder::CreateFromStaticMesh(UStaticMesh
 		UE_LOG(LogShatterEditor, Warning, TEXT("Voronoi fracture failed for %s, collection is left unbroken"), *Mesh->GetName());
 	}
 
+	Collection->UpdateGeometryDependentProperties();
+	Collection->RebuildRenderData();
+
 	FAssetRegistryModule::AssetCreated(Collection);
 	Collection->MarkPackageDirty();
 

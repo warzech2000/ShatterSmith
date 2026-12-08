@@ -125,13 +125,21 @@ void UShatterBreakableComponent::ApplyBreakFields(FShatterHit Hit)
 {
 	if (!BrokenCollection) return;
 
-	const float Radius = FMath::Max(Hit.Radius, BrokenCollection->Bounds.SphereRadius);
+	if (!BrokenCollection->GetPhysicsProxy())
+	{
+		UE_LOG(LogShatter, Warning, TEXT("%s can't apply break fields, geometry collection has no physics state"), *GetNameSafe(GetOwner()));
+		return;
+	}
+
+	const FBoxSphereBounds& Bounds = BrokenCollection->Bounds;
+	const FVector Origin = FVector::Dist(Hit.Location, Bounds.Origin) <= Bounds.SphereRadius ? Hit.Location : Bounds.Origin;
+	const float Radius = FMath::Max(Hit.Radius, Bounds.SphereRadius * 2.f);
 
 	URadialFalloff* StrainField = NewObject<URadialFalloff>(this);
-	StrainField->SetRadialFalloff(BreakStrain, 0.f, 1.f, 0.f, Radius, Hit.Location, EFieldFalloffType::Field_FallOff_None);
+	StrainField->SetRadialFalloff(BreakStrain, 0.f, 1.f, 0.f, Radius, Origin, EFieldFalloffType::Field_FallOff_None);
 	BrokenCollection->ApplyPhysicsField(true, EGeometryCollectionPhysicsTypeEnum::Chaos_ExternalClusterStrain, nullptr, StrainField);
 
 	URadialVector* PushField = NewObject<URadialVector>(this);
-	PushField->SetRadialVector(BreakImpulse, Hit.Location);
+	PushField->SetRadialVector(BreakImpulse, Origin);
 	BrokenCollection->ApplyPhysicsField(true, EGeometryCollectionPhysicsTypeEnum::Chaos_LinearVelocity, nullptr, PushField);
 }
