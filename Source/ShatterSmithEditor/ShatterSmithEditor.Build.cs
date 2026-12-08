@@ -20,6 +20,8 @@ public class ShatterSmithEditor : ModuleRules
 			"UnrealEd",
 			"Slate",
 			"SlateCore",
+			"ToolMenus",
+			"ContentBrowser",
 			"AssetTools",
 			"AssetRegistry",
 			"Chaos",
