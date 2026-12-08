@@ -3,7 +3,7 @@
 #include "ShatterSmithEditor.h"
 #include "Pipeline/ShatterBlueprintBuilder.h"
 #include "Pipeline/ShatterCollectionBuilder.h"
-#include "Settings/ShatterFractureSettings.h"
+#include "Pipeline/ShatterFracturePlan.h"
 #include "ContentBrowserMenuContexts.h"
 #include "Editor.h"
 #include "Engine/Blueprint.h"
@@ -46,9 +46,6 @@ void FShatterAssetActions::MakeBreakable(const TArray<UStaticMesh*>& Meshes)
 {
 	if (Meshes.Num() == 0) return;
 
-	const UShatterFractureSettings* FractureSettings = UShatterFractureSettings::Get();
-	const FShatterMaterialClass* MaterialClass = FractureSettings->FindMaterialClass(FractureSettings->DefaultMaterialClass);
-
 	FScopedSlowTask SlowTask(Meshes.Num(), LOCTEXT("MakingBreakables", "Making breakables"));
 	SlowTask.MakeDialog(true);
 
@@ -62,11 +59,10 @@ void FShatterAssetActions::MakeBreakable(const TArray<UStaticMesh*>& Meshes)
 		SlowTask.EnterProgressFrame(1.f, FText::Format(LOCTEXT("MakingBreakable", "Fracturing {0}"), FText::FromString(GetNameSafe(Mesh))));
 		if (!Mesh) continue;
 
-		FShatterFractureParams Params;
-		Params.PieceCount = MaterialClass ? MaterialClass->BasePieceCount : Params.PieceCount;
-		Params.RandomSeed = static_cast<int32>(GetTypeHash(Mesh->GetFName()));
+		const FShatterFracturePlan Plan = FShatterFracturePlan::Make(Mesh);
+		UE_LOG(LogShatterEditor, Log, TEXT("%s: %s"), *Mesh->GetName(), *Plan.ToString());
 
-		UGeometryCollection* Collection = FShatterCollectionBuilder::CreateFromStaticMesh(Mesh, Params);
+		UGeometryCollection* Collection = FShatterCollectionBuilder::CreateFromStaticMesh(Mesh, Plan.Params);
 		if (!Collection)
 		{
 			UE_LOG(LogShatterEditor, Warning, TEXT("Couldn't create geometry collection for %s"), *Mesh->GetName());
@@ -75,7 +71,7 @@ void FShatterAssetActions::MakeBreakable(const TArray<UStaticMesh*>& Meshes)
 
 		Created.Add(Collection);
 
-		if (UBlueprint* Blueprint = FShatterBlueprintBuilder::CreateBreakableBlueprint(Mesh, Collection))
+		if (UBlueprint* Blueprint = FShatterBlueprintBuilder::CreateBreakableBlueprint(Mesh, Collection, Plan))
 		{
 			Created.Add(Blueprint);
 			++BuiltCount;

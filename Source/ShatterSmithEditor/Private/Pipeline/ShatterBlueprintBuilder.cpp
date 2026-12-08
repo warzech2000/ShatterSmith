@@ -1,6 +1,7 @@
 #include "Pipeline/ShatterBlueprintBuilder.h"
 
 #include "Pipeline/ShatterCollectionBuilder.h"
+#include "Pipeline/ShatterFracturePlan.h"
 #include "Settings/ShatterSettings.h"
 #include "Breakable/ShatterBreakableActor.h"
 #include "Breakable/ShatterBreakableComponent.h"
@@ -13,7 +14,7 @@
 #include "Kismet2/KismetEditorUtilities.h"
 #include "UObject/Package.h"
 
-UBlueprint* FShatterBlueprintBuilder::CreateBreakableBlueprint(UStaticMesh* Mesh, UGeometryCollection* Collection)
+UBlueprint* FShatterBlueprintBuilder::CreateBreakableBlueprint(UStaticMesh* Mesh, UGeometryCollection* Collection, const FShatterFracturePlan& Plan)
 {
 	if (!Mesh) return nullptr;
 
@@ -33,7 +34,7 @@ UBlueprint* FShatterBlueprintBuilder::CreateBreakableBlueprint(UStaticMesh* Mesh
 	UBlueprint* Blueprint = FKismetEditorUtilities::CreateBlueprint(AShatterBreakableActor::StaticClass(), Package, FName(*UniqueName), BPTYPE_Normal);
 	if (!Blueprint) return nullptr;
 
-	ApplyDefaults(Blueprint, Mesh, Collection);
+	ApplyDefaults(Blueprint, Mesh, Collection, Plan);
 
 	FAssetRegistryModule::AssetCreated(Blueprint);
 	Blueprint->MarkPackageDirty();
@@ -41,7 +42,7 @@ UBlueprint* FShatterBlueprintBuilder::CreateBreakableBlueprint(UStaticMesh* Mesh
 	return Blueprint;
 }
 
-void FShatterBlueprintBuilder::ApplyDefaults(UBlueprint* Blueprint, UStaticMesh* Mesh, UGeometryCollection* Collection)
+void FShatterBlueprintBuilder::ApplyDefaults(UBlueprint* Blueprint, UStaticMesh* Mesh, UGeometryCollection* Collection, const FShatterFracturePlan& Plan)
 {
 	if (!Blueprint || !Blueprint->GeneratedClass) return;
 
@@ -60,5 +61,7 @@ void FShatterBlueprintBuilder::ApplyDefaults(UBlueprint* Blueprint, UStaticMesh*
 	{
 		Breakable->Modify();
 		Breakable->GeometryCollection = Collection;
+		Breakable->MaterialClass = Plan.MaterialClass;
+		Breakable->MaxIntegrity *= Plan.StrengthMultiplier;
 	}
 }

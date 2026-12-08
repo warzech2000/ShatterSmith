@@ -24,6 +24,8 @@ public class ShatterSmithEditor : ModuleRules
 			"ContentBrowser",
 			"AssetTools",
 			"AssetRegistry",
+			"GameplayTags",
+			"PhysicsCore",
 			"Chaos",
 			"GeometryCollectionEngine",
 			"DataflowCore",
