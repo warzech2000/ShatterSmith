@@ -1,5 +1,6 @@
 #include "Pipeline/ShatterCollectionBuilder.h"
 
+#include "Pipeline/ShatterCutter.h"
 #include "ShatterSmithEditor.h"
 #include "Settings/ShatterSettings.h"
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -15,11 +16,6 @@
 #include "Misc/PackageName.h"
 #include "UObject/Package.h"
 
-namespace
-{
-	constexpr float FlatCutPointSpacing = 10000.f;
-}
-
 UGeometryCollection* FShatterCollectionBuilder::CreateFromStaticMesh(UStaticMesh* Mesh, const FShatterFractureParams& Params)
 {
 	if (!Mesh) return nullptr;
@@ -32,9 +28,9 @@ UGeometryCollection* FShatterCollectionBuilder::CreateFromStaticMesh(UStaticMesh
 
 	AppendMesh(Mesh, Collection);
 
-	if (!FractureVoronoi(Collection, Params))
+	if (!Fracture(Collection, Params))
 	{
-		UE_LOG(LogShatterEditor, Warning, TEXT("Voronoi fracture failed for %s, collection is left unbroken"), *Mesh->GetName());
+		UE_LOG(LogShatterEditor, Warning, TEXT("Fracture failed for %s, collection is left unbroken"), *Mesh->GetName());
 	}
 
 	Collection->UpdateGeometryDependentProperties();
@@ -46,7 +42,7 @@ UGeometryCollection* FShatterCollectionBuilder::CreateFromStaticMesh(UStaticMesh
 	return Collection;
 }
 
-bool FShatterCollectionBuilder::FractureVoronoi(UGeometryCollection* Collection, const FShatterFractureParams& Params)
+bool FShatterCollectionBuilder::Fracture(UGeometryCollection* Collection, const FShatterFractureParams& Params)
 {
 	if (!Collection) return false;
 
@@ -62,34 +58,8 @@ bool FShatterCollectionBuilder::FractureVoronoi(UGeometryCollection* Collection,
 		Bounds += Source->BoundingBox[i].TransformBy(GlobalMatrices[Source->TransformIndex[i]]);
 	}
 
-	TArray<FVector> Sites;
-	MakeSites(Bounds, Params.PieceCount, Params.RandomSeed, Sites);
-	if (Sites.Num() < 2) return false;
-
 	FManagedArrayCollection Working(*Source);
-
-	FDataflowTransformSelection Selection;
-	Selection.InitializeFromCollection(Working, true);
-
-	const int32 Result = FFractureEngineFracturing::VoronoiFracture(
-		Working,
-		Selection,
-		Sites,
-		FTransform::Identity,
-		Params.RandomSeed,
-		1.f,
-		FIslandSplitSettings(Params.bSplitIslands),
-		Params.Grout,
-		0.f,
-		0.1f,
-		0.5f,
-		2.f,
-		4,
-		FlatCutPointSpacing,
-		false,
-		50.f);
-
-	if (Result == INDEX_NONE) return false;
+	if (!FShatterCutter::Cut(Working, Bounds, Params)) return false;
 
 	for (int32 Level = 1; Level < Params.FractureLevels; ++Level)
 	{
@@ -165,7 +135,7 @@ bool FShatterCollectionBuilder::SplitLargestPieces(FManagedArrayCollection& Coll
 	SplitSettings.SplitIslands = Params.bSplitIslands;
 	SplitSettings.Grout = Params.Grout;
 	SplitSettings.NoiseSettings.Amplitude = 0.f;
-	SplitSettings.NoiseSettings.PointSpacing = FlatCutPointSpacing;
+	SplitSettings.NoiseSettings.PointSpacing = FShatterCutter::FlatCutPointSpacing;
 	SplitSettings.AddSamplesForCollision = false;
 	SplitSettings.CollisionSampleSpacing = 50.f;
 
@@ -271,20 +241,4 @@ void FShatterCollectionBuilder::AppendMesh(UStaticMesh* Mesh, UGeometryCollectio
 
 	Collection->InvalidateCollection();
 	Collection->RebuildRenderData();
-}
-
-void FShatterCollectionBuilder::MakeSites(const FBox& Bounds, int32 Count, int32 Seed, TArray<FVector>& OutSites)
-{
-	if (!Bounds.IsValid) return;
-
-	FRandomStream Stream(Seed);
-	OutSites.Reserve(Count);
-
-	for (int32 i = 0; i < Count; ++i)
-	{
-		OutSites.Emplace(
-			Stream.FRandRange(Bounds.Min.X, Bounds.Max.X),
-			Stream.FRandRange(Bounds.Min.Y, Bounds.Max.Y),
-			Stream.FRandRange(Bounds.Min.Z, Bounds.Max.Z));
-	}
 }

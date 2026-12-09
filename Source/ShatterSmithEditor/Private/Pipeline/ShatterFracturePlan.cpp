@@ -97,6 +97,7 @@ FShatterFracturePlan FShatterFracturePlan::Make(const UStaticMesh* Mesh, FName U
 
 	if (const FShatterMaterialClass* Material = Settings->FindMaterialClass(Plan.MaterialClass))
 	{
+		Plan.Params.Method = Material->FractureMethod;
 		PieceCount = Material->BasePieceCount;
 		Plan.StrengthMultiplier = Material->StrengthMultiplier;
 	}
@@ -172,6 +173,6 @@ float FShatterFracturePlan::GetMeshSize(const UStaticMesh* Mesh)
 
 FString FShatterFracturePlan::ToString() const
 {
-	return FString::Printf(TEXT("material %s, size %s (%.0f cm), usage %s, %d pieces on first break, %d level(s), up to %d pieces"),
-		*MaterialClass.ToString(), *SizeClass.ToString(), MeshSize, *UsageClass.ToString(), Params.PieceCount, Params.FractureLevels, Params.MaxPieces);
+	return FString::Printf(TEXT("material %s, size %s (%.0f cm), usage %s, %s fracture, %d pieces on first break, %d level(s), up to %d pieces"),
+		*MaterialClass.ToString(), *SizeClass.ToString(), MeshSize, *UsageClass.ToString(), *UEnum::GetDisplayValueAsText(Params.Method).ToString(), Params.PieceCount, Params.FractureLevels, Params.MaxPieces);
 }

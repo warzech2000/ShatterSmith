@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "ShatterTypes.h"
 
 class UGeometryCollection;
 class UStaticMesh;
@@ -8,6 +9,7 @@ struct FManagedArrayCollection;
 
 struct SHATTERSMITHEDITOR_API FShatterFractureParams
 {
+	EShatterFractureMethod Method = EShatterFractureMethod::Voronoi;
 	int32 PieceCount = 16;
 	int32 MaxPieces = 64;
 	int32 FractureLevels = 1;
@@ -23,7 +25,7 @@ class SHATTERSMITHEDITOR_API FShatterCollectionBuilder
 public:
 	static UGeometryCollection* CreateFromStaticMesh(UStaticMesh* Mesh, const FShatterFractureParams& Params);
 
-	static bool FractureVoronoi(UGeometryCollection* Collection, const FShatterFractureParams& Params);
+	static bool Fracture(UGeometryCollection* Collection, const FShatterFractureParams& Params);
 
 	static int32 CountPieces(const UGeometryCollection* Collection);
 
@@ -39,6 +41,4 @@ private:
 	static bool SplitLargestPieces(FManagedArrayCollection& Collection, const FShatterFractureParams& Params, int32 LevelsLeft, int32 Seed);
 
 	static void FindPieces(const FManagedArrayCollection& Collection, TArray<int32>& OutPieces);
-
-	static void MakeSites(const FBox& Bounds, int32 Count, int32 Seed, TArray<FVector>& OutSites);
 };
