@@ -69,6 +69,7 @@ void FShatterAssetActions::MakeBreakable(const TArray<UStaticMesh*>& Meshes)
 			continue;
 		}
 
+		UE_LOG(LogShatterEditor, Log, TEXT("%s: %d pieces"), *Collection->GetName(), FShatterCollectionBuilder::CountPieces(Collection));
 		Created.Add(Collection);
 
 		if (UBlueprint* Blueprint = FShatterBlueprintBuilder::CreateBreakableBlueprint(Mesh, Collection, Plan))

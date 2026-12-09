@@ -1,8 +1,11 @@
 #include "Pipeline/ShatterFracturePlan.h"
 
 #include "Settings/ShatterFractureSettings.h"
+#include "Settings/ShatterPerformanceSettings.h"
+#include "Settings/ShatterSettings.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/Crc.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "PhysicsEngine/BodySetup.h"
 
@@ -86,7 +89,9 @@ FShatterFracturePlan FShatterFracturePlan::Make(const UStaticMesh* Mesh, FName U
 	Plan.MaterialClass = DetectMaterialClass(Mesh);
 	Plan.MeshSize = GetMeshSize(Mesh);
 	Plan.UsageClass = Usage.IsNone() ? Settings->DefaultUsage : Usage;
-	Plan.Params.RandomSeed = static_cast<int32>(GetTypeHash(Mesh->GetFName()));
+	Plan.Params.RandomSeed = FCrc::StrCrc32(*Mesh->GetName()) % 100000;
+	Plan.Params.PiecesPerSplit = Settings->PiecesPerSplit;
+	Plan.Params.MinSplitSize = Settings->MinSplitSize;
 
 	float PieceCount = Plan.Params.PieceCount;
 
@@ -99,6 +104,7 @@ FShatterFracturePlan FShatterFracturePlan::Make(const UStaticMesh* Mesh, FName U
 	if (const FShatterSizeClass* Size = Settings->FindSizeClass(Plan.MeshSize))
 	{
 		Plan.SizeClass = Size->Name;
+		Plan.Params.FractureLevels = Size->FractureLevels;
 		PieceCount *= Size->PieceCountScale;
 	}
 
@@ -107,7 +113,12 @@ FShatterFracturePlan FShatterFracturePlan::Make(const UStaticMesh* Mesh, FName U
 		PieceCount *= UsageClass->PieceCountScale;
 	}
 
-	Plan.Params.PieceCount = FMath::Max(FMath::RoundToInt(PieceCount), 2);
+	if (const FShatterGroupSettings* Group = UShatterPerformanceSettings::Get()->FindGroup(UShatterSettings::Get()->DefaultGroup))
+	{
+		Plan.Params.MaxPieces = FMath::Max(Group->MaxPieces, 2);
+	}
+
+	Plan.Params.PieceCount = FMath::Clamp(FMath::RoundToInt(PieceCount), 2, Plan.Params.MaxPieces);
 
 	return Plan;
 }
@@ -161,6 +172,6 @@ float FShatterFracturePlan::GetMeshSize(const UStaticMesh* Mesh)
 
 FString FShatterFracturePlan::ToString() const
 {
-	return FString::Printf(TEXT("material %s, size %s (%.0f cm), usage %s, %d pieces"),
-		*MaterialClass.ToString(), *SizeClass.ToString(), MeshSize, *UsageClass.ToString(), Params.PieceCount);
+	return FString::Printf(TEXT("material %s, size %s (%.0f cm), usage %s, %d pieces on first break, %d level(s), up to %d pieces"),
+		*MaterialClass.ToString(), *SizeClass.ToString(), MeshSize, *UsageClass.ToString(), Params.PieceCount, Params.FractureLevels, Params.MaxPieces);
 }

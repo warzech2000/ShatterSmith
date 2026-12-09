@@ -15,6 +15,11 @@
 #include "Misc/PackageName.h"
 #include "UObject/Package.h"
 
+namespace
+{
+	constexpr float FlatCutPointSpacing = 10000.f;
+}
+
 UGeometryCollection* FShatterCollectionBuilder::CreateFromStaticMesh(UStaticMesh* Mesh, const FShatterFractureParams& Params)
 {
 	if (!Mesh) return nullptr;
@@ -80,11 +85,16 @@ bool FShatterCollectionBuilder::FractureVoronoi(UGeometryCollection* Collection,
 		0.5f,
 		2.f,
 		4,
-		10.f,
+		FlatCutPointSpacing,
 		false,
 		50.f);
 
 	if (Result == INDEX_NONE) return false;
+
+	for (int32 Level = 1; Level < Params.FractureLevels; ++Level)
+	{
+		if (!SplitLargestPieces(Working, Params, Params.FractureLevels - Level, Params.RandomSeed + Level)) break;
+	}
 
 	TSharedPtr<FGeometryCollection, ESPMode::ThreadSafe> Fractured(Working.NewCopy<FGeometryCollection>());
 	FGeometryCollectionClusteringUtility::UpdateHierarchyLevelOfChildren(Fractured.Get(), -1);
@@ -95,6 +105,94 @@ bool FShatterCollectionBuilder::FractureVoronoi(UGeometryCollection* Collection,
 	Collection->RebuildRenderData();
 
 	return true;
+}
+
+bool FShatterCollectionBuilder::SplitLargestPieces(FManagedArrayCollection& Collection, const FShatterFractureParams& Params, int32 LevelsLeft, int32 Seed)
+{
+	if (Params.PiecesPerSplit < 2 || LevelsLeft < 1) return false;
+
+	TArray<int32> Pieces;
+	FindPieces(Collection, Pieces);
+
+	const int32 LevelBudget = (Params.MaxPieces - Pieces.Num()) / LevelsLeft;
+	const int32 SplitCount = LevelBudget / (Params.PiecesPerSplit - 1);
+	if (SplitCount < 1) return false;
+
+	FGeometryCollectionClusteringUtility::UpdateHierarchyLevelOfChildren(Collection, -1);
+
+	const TManagedArray<int32>& Levels = Collection.GetAttribute<int32>(FTransformCollection::LevelAttribute, FGeometryCollection::TransformGroup);
+	const TManagedArray<int32>& GeometryIndices = Collection.GetAttribute<int32>(FGeometryCollection::TransformToGeometryIndexAttribute, FGeometryCollection::TransformGroup);
+	const TManagedArray<FBox>& BoundingBoxes = Collection.GetAttribute<FBox>(FGeometryCollection::BoundingBoxAttribute, FGeometryCollection::GeometryGroup);
+
+	int32 DeepestLevel = 0;
+	for (int32 Piece : Pieces)
+	{
+		DeepestLevel = FMath::Max(DeepestLevel, Levels[Piece]);
+	}
+
+	TArray<TPair<double, int32>> Candidates;
+	for (int32 Piece : Pieces)
+	{
+		if (Levels[Piece] != DeepestLevel) continue;
+
+		const FVector Size = BoundingBoxes[GeometryIndices[Piece]].GetSize();
+		if (Size.GetMax() < Params.MinSplitSize) continue;
+
+		Candidates.Emplace(Size.X * Size.Y * Size.Z, Piece);
+	}
+	if (Candidates.Num() == 0) return false;
+
+	Candidates.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B)
+	{
+		return A.Key > B.Key;
+	});
+
+	FDataflowTransformSelection Selection;
+	Selection.InitializeFromCollection(Collection, false);
+	for (int32 i = 0; i < FMath::Min(SplitCount, Candidates.Num()); ++i)
+	{
+		Selection.SetSelected(Candidates[i].Value);
+	}
+
+	FUniformFractureSettings SplitSettings;
+	SplitSettings.Transform = FTransform::Identity;
+	SplitSettings.MinVoronoiSites = Params.PiecesPerSplit;
+	SplitSettings.MaxVoronoiSites = Params.PiecesPerSplit;
+	SplitSettings.InternalMaterialID = INDEX_NONE;
+	SplitSettings.RandomSeed = Seed;
+	SplitSettings.ChanceToFracture = 1.f;
+	SplitSettings.GroupFracture = false;
+	SplitSettings.SplitIslands = Params.bSplitIslands;
+	SplitSettings.Grout = Params.Grout;
+	SplitSettings.NoiseSettings.Amplitude = 0.f;
+	SplitSettings.NoiseSettings.PointSpacing = FlatCutPointSpacing;
+	SplitSettings.AddSamplesForCollision = false;
+	SplitSettings.CollisionSampleSpacing = 50.f;
+
+	return FFractureEngineFracturing::UniformFracture(Collection, Selection, SplitSettings) != INDEX_NONE;
+}
+
+void FShatterCollectionBuilder::FindPieces(const FManagedArrayCollection& Collection, TArray<int32>& OutPieces)
+{
+	const TManagedArray<TSet<int32>>& Children = Collection.GetAttribute<TSet<int32>>(FTransformCollection::ChildrenAttribute, FGeometryCollection::TransformGroup);
+	const TManagedArray<int32>& GeometryIndices = Collection.GetAttribute<int32>(FGeometryCollection::TransformToGeometryIndexAttribute, FGeometryCollection::TransformGroup);
+
+	for (int32 i = 0; i < Children.Num(); ++i)
+	{
+		if (Children[i].Num() == 0 && GeometryIndices[i] != INDEX_NONE)
+		{
+			OutPieces.Add(i);
+		}
+	}
+}
+
+int32 FShatterCollectionBuilder::CountPieces(const UGeometryCollection* Collection)
+{
+	if (!Collection || !Collection->GetGeometryCollection().IsValid()) return 0;
+
+	TArray<int32> Pieces;
+	FindPieces(*Collection->GetGeometryCollection(), Pieces);
+	return Pieces.Num();
 }
 
 FString FShatterCollectionBuilder::GetOutputFolder(const UObject* SourceAsset)
