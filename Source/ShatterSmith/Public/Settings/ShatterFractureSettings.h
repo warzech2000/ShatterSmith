@@ -39,6 +39,13 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Levels", meta = (ClampMin = "1", Units = "cm"))
 	float MinSplitSize = 15.f;
 
+	// only for meshes with no simple collision or with complex as simple
+	UPROPERTY(Config, EditAnywhere, Category = "Collision")
+	bool bFixSourceCollision = true;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Collision", meta = (ClampMin = "1", ClampMax = "32", EditCondition = "bFixSourceCollision"))
+	int32 SourceHullCount = 4;
+
 	UPROPERTY(Config, EditAnywhere, Category = "Usage")
 	FName DefaultUsage = TEXT("Background");
 

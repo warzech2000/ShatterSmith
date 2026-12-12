@@ -114,9 +114,14 @@ FShatterFracturePlan FShatterFracturePlan::Make(const UStaticMesh* Mesh, FName U
 		PieceCount *= UsageClass->PieceCountScale;
 	}
 
+	//todo collision is baked into the asset, so every platform gets default quality here
+	auto Performance = UShatterPerformanceSettings::Get();
+	Plan.Params.MinCollisionSize = Performance->GetQualityPreset(Performance->DefaultQuality).MinCollisionPieceSize;
+
 	if (const FShatterGroupSettings* Group = UShatterPerformanceSettings::Get()->FindGroup(UShatterSettings::Get()->DefaultGroup))
 	{
 		Plan.Params.MaxPieces = FMath::Max(Group->MaxPieces, 2);
+		if (Group->bOverrideMinCollisionSize) Plan.Params.MinCollisionSize = Group->MinCollisionPieceSize;
 	}
 
 	Plan.Params.PieceCount = FMath::Clamp(FMath::RoundToInt(PieceCount), 2, Plan.Params.MaxPieces);

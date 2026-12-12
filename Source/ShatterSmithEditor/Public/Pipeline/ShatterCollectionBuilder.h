@@ -15,6 +15,7 @@ struct SHATTERSMITHEDITOR_API FShatterFractureParams
 	int32 FractureLevels = 1;
 	int32 PiecesPerSplit = 4;
 	float MinSplitSize = 15.f;
+	float MinCollisionSize = 0.f;
 	int32 RandomSeed = 0;
 	float Grout = 0.f;
 	bool bSplitIslands = true;

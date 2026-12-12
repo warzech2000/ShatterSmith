@@ -1,5 +1,6 @@
 #include "Pipeline/ShatterCollectionBuilder.h"
 
+#include "Pipeline/ShatterCollision.h"
 #include "Pipeline/ShatterCutter.h"
 #include "ShatterSmithEditor.h"
 #include "Settings/ShatterSettings.h"
@@ -33,6 +34,7 @@ UGeometryCollection* FShatterCollectionBuilder::CreateFromStaticMesh(UStaticMesh
 		UE_LOG(LogShatterEditor, Warning, TEXT("Fracture failed for %s, collection is left unbroken"), *Mesh->GetName());
 	}
 
+	FShatterCollision::SetupPieces(Collection, Params.MinCollisionSize);
 	Collection->UpdateGeometryDependentProperties();
 	Collection->RebuildRenderData();
 

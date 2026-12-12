@@ -18,6 +18,7 @@ public class ShatterSmithEditor : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"UnrealEd",
+			"StaticMeshEditor",
 			"Slate",
 			"SlateCore",
 			"ToolMenus",

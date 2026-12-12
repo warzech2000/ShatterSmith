@@ -3,6 +3,7 @@
 #include "ShatterSmithEditor.h"
 #include "Pipeline/ShatterBlueprintBuilder.h"
 #include "Pipeline/ShatterCollectionBuilder.h"
+#include "Pipeline/ShatterCollision.h"
 #include "Pipeline/ShatterFracturePlan.h"
 #include "ContentBrowserMenuContexts.h"
 #include "Editor.h"
@@ -11,6 +12,7 @@
 #include "Framework/Notifications/NotificationManager.h"
 #include "GeometryCollection/GeometryCollectionObject.h"
 #include "Misc/ScopedSlowTask.h"
+#include "Settings/ShatterFractureSettings.h"
 #include "ToolMenus.h"
 #include "Widgets/Notifications/SNotificationList.h"
 
@@ -61,6 +63,13 @@ void FShatterAssetActions::MakeBreakable(const TArray<UStaticMesh*>& Meshes)
 
 		const FShatterFracturePlan Plan = FShatterFracturePlan::Make(Mesh);
 		UE_LOG(LogShatterEditor, Log, TEXT("%s: %s"), *Mesh->GetName(), *Plan.ToString());
+
+		// intact prop uses the collision of the source mesh
+		auto FractureSettings = UShatterFractureSettings::Get();
+		if (FractureSettings->bFixSourceCollision)
+		{
+			FShatterCollision::FixSourceMesh(Mesh, FractureSettings->SourceHullCount);
+		}
 
 		UGeometryCollection* Collection = FShatterCollectionBuilder::CreateFromStaticMesh(Mesh, Plan.Params);
 		if (!Collection)
