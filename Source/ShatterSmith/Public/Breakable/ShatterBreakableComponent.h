@@ -11,6 +11,7 @@ class UDamageType;
 class UGeometryCollection;
 class UGeometryCollectionComponent;
 class UStaticMeshComponent;
+class UShatterBudgetSubsystem;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnShatterDamagedSignature, const FShatterHit&, Hit, float, IntegrityLeft);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnShatterBrokenSignature, const FShatterHit&, Hit);
@@ -24,6 +25,8 @@ public:
 	UShatterBreakableComponent();
 
 	virtual void BeginPlay() override;
+
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Breakable")
 	TSoftObjectPtr<UGeometryCollection> GeometryCollection;
@@ -58,6 +61,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ShatterSmith")
 	void Break(const FShatterHit& Hit);
 
+	// removes the broken pieces, budget calls it when there are too many
+	UFUNCTION(BlueprintCallable, Category = "ShatterSmith")
+	void RemoveDebris();
+
 	const FShatterGroupSettings& GetGroupSettings() const;
 
 	UFUNCTION(BlueprintPure, Category = "ShatterSmith")
@@ -87,6 +94,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UGeometryCollectionComponent> BrokenCollection;
+
+	// weak, EndPlay can come after the world is gone
+	TWeakObjectPtr<UShatterBudgetSubsystem> Budget;
 
 	float Integrity = 0.f;
 

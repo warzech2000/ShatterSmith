@@ -3,6 +3,7 @@
 #include "ShatterSmith.h"
 #include "Settings/ShatterSettings.h"
 #include "Settings/ShatterPerformanceSettings.h"
+#include "Budget/ShatterBudgetSubsystem.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "Field/FieldSystemObjects.h"
@@ -34,6 +35,16 @@ void UShatterBreakableComponent::BeginPlay()
 			Owner->OnTakeAnyDamage.AddDynamic(this, &UShatterBreakableComponent::HandleTakeAnyDamage);
 		}
 	}
+}
+
+void UShatterBreakableComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (Budget.IsValid())
+	{
+		Budget->Unregister(this);
+	}
+
+	Super::EndPlay(EndPlayReason);
 }
 
 void UShatterBreakableComponent::HandleTakeAnyDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType, AController* InstigatedBy, AActor* DamageCauser)
@@ -90,11 +101,31 @@ void UShatterBreakableComponent::Break(const FShatterHit& Hit)
 
 	if (BrokenCollection)
 	{
+		Budget = GetWorld()->GetSubsystem<UShatterBudgetSubsystem>();
+		if (Budget.IsValid())
+		{
+			Budget->Register(this, BrokenCollection);
+		}
+
 		FTimerDelegate FieldDelegate = FTimerDelegate::CreateUObject(this, &UShatterBreakableComponent::ApplyBreakFields, Hit);
 		GetWorld()->GetTimerManager().SetTimerForNextTick(FieldDelegate);
 	}
 
 	OnBroken.Broadcast(Hit);
+}
+
+void UShatterBreakableComponent::RemoveDebris()
+{
+	if (!BrokenCollection) return;
+
+	if (Budget.IsValid())
+	{
+		Budget->Unregister(this);
+	}
+
+	//todo fade out instead of popping, comes with the debris modes
+	BrokenCollection->DestroyComponent();
+	BrokenCollection = nullptr;
 }
 
 const FShatterGroupSettings& UShatterBreakableComponent::GetGroupSettings() const
