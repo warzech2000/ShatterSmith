@@ -31,6 +31,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Breakable", meta = (Categories = "Shatter.Group"))
 	FGameplayTag Group;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Breakable")
+	bool bOverrideGroupSettings = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Breakable", meta = (EditCondition = "bOverrideGroupSettings"))
+	FShatterGroupSettings GroupOverride;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Breakable", meta = (Categories = "Shatter.Material"))
 	FGameplayTag MaterialClass;
 
@@ -51,6 +57,8 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "ShatterSmith")
 	void Break(const FShatterHit& Hit);
+
+	const FShatterGroupSettings& GetGroupSettings() const;
 
 	UFUNCTION(BlueprintPure, Category = "ShatterSmith")
 	bool IsBroken() const { return bBroken; }

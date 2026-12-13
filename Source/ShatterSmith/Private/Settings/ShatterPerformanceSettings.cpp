@@ -1,5 +1,13 @@
 #include "Settings/ShatterPerformanceSettings.h"
+#include "Settings/ShatterSettings.h"
 #include "ShatterTags.h"
+#include "HAL/IConsoleManager.h"
+#include "Scalability.h"
+
+static TAutoConsoleVariable<int32> CVarShatterQuality(
+	TEXT("ShatterSmith.Quality"),
+	-1,
+	TEXT("ShatterSmith quality. -1 = auto (scalability or project default), 0 = Low, 1 = Medium, 2 = High, 3 = Epic"));
 
 namespace
 {
@@ -68,4 +76,48 @@ const FShatterQualityPreset& UShatterPerformanceSettings::GetQualityPreset(EShat
 const FShatterGroupSettings* UShatterPerformanceSettings::FindGroup(const FGameplayTag& GroupTag) const
 {
 	return Groups.Find(GroupTag);
+}
+
+const FShatterGroupSettings& UShatterPerformanceSettings::GetGroupOrDefault(const FGameplayTag& GroupTag) const
+{
+	if (auto Group = Groups.Find(GroupTag)) return *Group;
+
+	// unknown or empty tag, use the default group
+	if (auto Group = Groups.Find(UShatterSettings::Get()->DefaultGroup)) return *Group;
+
+	static const FShatterGroupSettings Fallback;
+	return Fallback;
+}
+
+const FShatterQualityPreset& UShatterPerformanceSettings::GetActivePreset() const
+{
+	return GetQualityPreset(GetActiveQuality());
+}
+
+EShatterQuality UShatterPerformanceSettings::GetActiveQuality()
+{
+	int32 forced = CVarShatterQuality.GetValueOnGameThread();
+	if (forced >= 0)
+	{
+		return (EShatterQuality)FMath::Min(forced, (int32)EShatterQuality::Epic);
+	}
+
+	auto Settings = Get();
+	if (!Settings->bFollowScalability) return Settings->DefaultQuality;
+
+	// effects quality goes 0-4, cinematic counts as epic
+	int32 level = Scalability::GetQualityLevels().EffectsQuality;
+	if (level < 0) return Settings->DefaultQuality;
+	return (EShatterQuality)FMath::Clamp(level, 0, (int32)EShatterQuality::Epic);
+}
+
+// set as console, by code gets ignored once someone typed the cvar
+void UShatterPerformanceSettings::SetQualityOverride(EShatterQuality Quality)
+{
+	CVarShatterQuality->Set((int32)Quality, ECVF_SetByConsole);
+}
+
+void UShatterPerformanceSettings::ClearQualityOverride()
+{
+	CVarShatterQuality->Set(-1, ECVF_SetByConsole);
 }

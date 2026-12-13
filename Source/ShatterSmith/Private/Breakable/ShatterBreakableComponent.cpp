@@ -2,6 +2,7 @@
 
 #include "ShatterSmith.h"
 #include "Settings/ShatterSettings.h"
+#include "Settings/ShatterPerformanceSettings.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "Field/FieldSystemObjects.h"
@@ -96,6 +97,13 @@ void UShatterBreakableComponent::Break(const FShatterHit& Hit)
 	OnBroken.Broadcast(Hit);
 }
 
+const FShatterGroupSettings& UShatterBreakableComponent::GetGroupSettings() const
+{
+	if (bOverrideGroupSettings) return GroupOverride;
+
+	return UShatterPerformanceSettings::Get()->GetGroupOrDefault(Group);
+}
+
 UStaticMeshComponent* UShatterBreakableComponent::FindSourceMesh() const
 {
 	AActor* Owner = GetOwner();
@@ -112,6 +120,9 @@ UGeometryCollectionComponent* UShatterBreakableComponent::SpawnCollection(UGeome
 	UGeometryCollectionComponent* CollectionComponent = NewObject<UGeometryCollectionComponent>(Owner, TEXT("BrokenCollection"));
 	CollectionComponent->SetRestCollection(Collection);
 	CollectionComponent->ObjectType = EObjectStateTypeEnum::Chaos_Object_Dynamic;
+
+	// deeper levels are never made on the solver, so low quality gets bigger chunks
+	CollectionComponent->MaxSimulatedLevel = UShatterPerformanceSettings::Get()->GetActivePreset().MaxFractureLevel;
 	CollectionComponent->SetupAttachment(SourceMesh);
 	CollectionComponent->SetRelativeTransform(FTransform::Identity);
 	CollectionComponent->RegisterComponent();

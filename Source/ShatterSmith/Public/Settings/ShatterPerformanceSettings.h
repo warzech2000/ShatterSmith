@@ -22,6 +22,20 @@ public:
 
 	const FShatterGroupSettings* FindGroup(const FGameplayTag& GroupTag) const;
 
+	const FShatterGroupSettings& GetGroupOrDefault(const FGameplayTag& GroupTag) const;
+
+	const FShatterQualityPreset& GetActivePreset() const;
+
+	UFUNCTION(BlueprintPure, Category = "ShatterSmith")
+	static EShatterQuality GetActiveQuality();
+
+	// for game settings menus, same as setting ShatterSmith.Quality
+	UFUNCTION(BlueprintCallable, Category = "ShatterSmith")
+	static void SetQualityOverride(EShatterQuality Quality);
+
+	UFUNCTION(BlueprintCallable, Category = "ShatterSmith")
+	static void ClearQualityOverride();
+
 	UPROPERTY(Config, EditAnywhere, Category = "Quality")
 	EShatterQuality DefaultQuality = EShatterQuality::High;
 
