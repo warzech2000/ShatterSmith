@@ -1,6 +1,7 @@
 #include "ShatterSmithEditor.h"
 
 #include "Menus/ShatterAssetActions.h"
+#include "Menus/ShatterFolderActions.h"
 #include "ToolMenus.h"
 
 DEFINE_LOG_CATEGORY(LogShatterEditor);
@@ -20,6 +21,7 @@ void FShatterSmithEditorModule::RegisterMenus()
 {
 	FToolMenuOwnerScoped OwnerScoped(this);
 	FShatterAssetActions::Register();
+	FShatterFolderActions::Register();
 }
 
 IMPLEMENT_MODULE(FShatterSmithEditorModule, ShatterSmithEditor)
