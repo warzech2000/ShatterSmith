@@ -63,7 +63,7 @@ public:
 
 	// removes the broken pieces, budget calls it when there are too many
 	UFUNCTION(BlueprintCallable, Category = "ShatterSmith")
-	void RemoveDebris();
+	void RemoveDebris(bool bFadeOut = true);
 
 	const FShatterGroupSettings& GetGroupSettings() const;
 
@@ -92,11 +92,22 @@ private:
 
 	void ApplyBreakFields(FShatterHit Hit);
 
+	UFUNCTION()
+	void HandleFullyDecayed();
+
+	void ApplySleepTimes();
+
+	void DestroyDebris();
+
 	UPROPERTY()
 	TObjectPtr<UGeometryCollectionComponent> BrokenCollection;
 
 	// weak, EndPlay can come after the world is gone
 	TWeakObjectPtr<UShatterBudgetSubsystem> Budget;
+
+	FTimerHandle SleepTimer;
+
+	FTimerHandle RemoveTimer;
 
 	float Integrity = 0.f;
 

@@ -35,6 +35,9 @@ UGeometryCollection* FShatterCollectionBuilder::CreateFromStaticMesh(UStaticMesh
 	}
 
 	FShatterCollision::SetupPieces(Collection, Params.MinCollisionSize);
+
+	// engine only ticks sleep removal if the asset has it, breakable turns it on per group and sets the times
+	Collection->bRemoveOnMaxSleep = true;
 	Collection->UpdateGeometryDependentProperties();
 	Collection->RebuildRenderData();
 
