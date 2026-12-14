@@ -7,6 +7,8 @@
 #include "Breakable/ShatterDebris.h"
 #include "Breakable/ShatterFreezeSubsystem.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "Field/FieldSystemObjects.h"
 #include "GameFramework/Actor.h"
@@ -37,6 +39,17 @@ void UShatterBreakableComponent::BeginPlay()
 			Owner->OnTakeAnyDamage.AddDynamic(this, &UShatterBreakableComponent::HandleTakeAnyDamage);
 		}
 	}
+
+	if (GetGroupSettings().SwapMode == EShatterSwapMode::Preloaded)
+	{
+		RequestLoad();
+	}
+	else if (!GeometryCollection.IsNull())
+	{
+		// loads when the player gets close so the break itself doesn't hitch, start is spread so props don't all check on the same frame
+		//todo pooled and root proxy use this too until they are done
+		GetWorld()->GetTimerManager().SetTimer(StreamTimer, this, &UShatterBreakableComponent::CheckPreloadDistance, 1.f, true, FMath::FRandRange(0.1f, 1.f));
+	}
 }
 
 void UShatterBreakableComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -46,6 +59,18 @@ void UShatterBreakableComponent::EndPlay(const EEndPlayReason::Type EndPlayReaso
 		Budget->Unregister(this);
 	}
 	ReleaseFrozen();
+
+	if (LoadHandle.IsValid())
+	{
+		LoadHandle->CancelHandle();
+		LoadHandle.Reset();
+	}
+	bBreakPending = false;
+
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(StreamTimer);
+	}
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -83,10 +108,20 @@ void UShatterBreakableComponent::ApplyHit(const FShatterHit& Hit)
 
 void UShatterBreakableComponent::Break(const FShatterHit& Hit)
 {
-	if (bBroken) return;
+	if (bBroken || bBreakPending) return;
 
 	UStaticMeshComponent* SourceMesh = FindSourceMesh();
-	UGeometryCollection* Collection = GeometryCollection.LoadSynchronous();
+	UGeometryCollection* Collection = GeometryCollection.Get();
+
+	// not loaded yet, breaks as soon as it is
+	if (SourceMesh && !Collection && !GeometryCollection.IsNull())
+	{
+		bBreakPending = true;
+		PendingHit = Hit;
+		Integrity = 0.f;
+		RequestLoad();
+		return;
+	}
 
 	if (!SourceMesh || !Collection)
 	{
@@ -97,7 +132,22 @@ void UShatterBreakableComponent::Break(const FShatterHit& Hit)
 	bBroken = true;
 	Integrity = 0.f;
 
-	BrokenCollection = SpawnCollection(Collection, SourceMesh);
+	GetWorld()->GetTimerManager().ClearTimer(StreamTimer);
+
+	if (PreloadedCollection)
+	{
+		BrokenCollection = PreloadedCollection;
+		PreloadedCollection = nullptr;
+
+		// max level is read when physics starts, quality could have changed since it was spawned
+		BrokenCollection->MaxSimulatedLevel = UShatterPerformanceSettings::Get()->GetActivePreset().MaxFractureLevel;
+		BrokenCollection->SetVisibility(true);
+		BrokenCollection->SetSimulatePhysics(true);
+	}
+	else
+	{
+		BrokenCollection = SpawnCollection(Collection, SourceMesh, true);
+	}
 
 	SourceMesh->SetVisibility(false);
 	SourceMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -243,7 +293,7 @@ UStaticMeshComponent* UShatterBreakableComponent::FindSourceMesh() const
 	return Owner->FindComponentByClass<UStaticMeshComponent>();
 }
 
-UGeometryCollectionComponent* UShatterBreakableComponent::SpawnCollection(UGeometryCollection* Collection, UStaticMeshComponent* SourceMesh)
+UGeometryCollectionComponent* UShatterBreakableComponent::SpawnCollection(UGeometryCollection* Collection, UStaticMeshComponent* SourceMesh, bool bSimulate)
 {
 	AActor* Owner = GetOwner();
 	if (!Owner) return nullptr;
@@ -256,11 +306,83 @@ UGeometryCollectionComponent* UShatterBreakableComponent::SpawnCollection(UGeome
 	CollectionComponent->MaxSimulatedLevel = UShatterPerformanceSettings::Get()->GetActivePreset().MaxFractureLevel;
 	CollectionComponent->SetupAttachment(SourceMesh);
 	CollectionComponent->SetRelativeTransform(FTransform::Identity);
+
+	// without simulate the GC makes no physics proxy, it gets one on SetSimulatePhysics(true)
+	CollectionComponent->BodyInstance.bSimulatePhysics = bSimulate;
+	CollectionComponent->SetVisibility(bSimulate);
 	CollectionComponent->RegisterComponent();
 
 	Owner->AddInstanceComponent(CollectionComponent);
 
 	return CollectionComponent;
+}
+
+void UShatterBreakableComponent::RequestLoad()
+{
+	if (LoadHandle.IsValid() || GeometryCollection.IsNull()) return;
+
+	// asset manager isn't there in some setups, a local one is enough then
+	static FStreamableManager FallbackStreamable;
+	FStreamableManager& Streamable = UAssetManager::IsInitialized() ? UAssetManager::GetStreamableManager() : FallbackStreamable;
+
+	LoadHandle = Streamable.RequestAsyncLoad(GeometryCollection.ToSoftObjectPath(), FStreamableDelegate::CreateUObject(this, &UShatterBreakableComponent::HandleCollectionLoaded));
+}
+
+void UShatterBreakableComponent::HandleCollectionLoaded()
+{
+	UGeometryCollection* Collection = GeometryCollection.Get();
+	if (!Collection)
+	{
+		UE_LOG(LogShatter, Warning, TEXT("%s couldn't load %s"), *GetNameSafe(GetOwner()), *GeometryCollection.ToString());
+		// no more distance tries, only a new hit tries again
+		bBreakPending = false;
+		LoadHandle.Reset();
+		if (GetWorld()) GetWorld()->GetTimerManager().ClearTimer(StreamTimer);
+		return;
+	}
+
+	if (bBreakPending)
+	{
+		bBreakPending = false;
+		Break(PendingHit);
+		return;
+	}
+
+	if (!bBroken && !PreloadedCollection && GetGroupSettings().SwapMode == EShatterSwapMode::Preloaded)
+	{
+		if (UStaticMeshComponent* SourceMesh = FindSourceMesh())
+		{
+			PreloadedCollection = SpawnCollection(Collection, SourceMesh, false);
+		}
+	}
+}
+
+void UShatterBreakableComponent::CheckPreloadDistance()
+{
+	UWorld* World = GetWorld();
+	if (bBroken || !World || !GetOwner())
+	{
+		if (World) World->GetTimerManager().ClearTimer(StreamTimer);
+		return;
+	}
+
+	UShatterBudgetSubsystem* BudgetSystem = World->GetSubsystem<UShatterBudgetSubsystem>();
+	FVector view;
+	if (!BudgetSystem || !BudgetSystem->GetViewLocation(view)) return;
+
+	float distance = UShatterPerformanceSettings::Get()->PreloadDistance;
+	double distSq = FVector::DistSquared(view, GetOwner()->GetActorLocation());
+
+	if (distSq < FMath::Square(distance))
+	{
+		RequestLoad();
+	}
+	// lets go a bit further out so it doesn't flip at the edge
+	else if (LoadHandle.IsValid() && !bBreakPending && distSq > FMath::Square(distance * 1.25f))
+	{
+		LoadHandle->ReleaseHandle();
+		LoadHandle.Reset();
+	}
 }
 
 void UShatterBreakableComponent::ApplyBreakFields(FShatterHit Hit)

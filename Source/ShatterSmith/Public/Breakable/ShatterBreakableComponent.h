@@ -13,6 +13,7 @@ class UGeometryCollectionComponent;
 class UStaticMeshComponent;
 class UShatterBudgetSubsystem;
 class UShatterFreezeSubsystem;
+struct FStreamableHandle;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnShatterDamagedSignature, const FShatterHit&, Hit, float, IntegrityLeft);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnShatterBrokenSignature, const FShatterHit&, Hit);
@@ -89,7 +90,13 @@ private:
 
 	UStaticMeshComponent* FindSourceMesh() const;
 
-	UGeometryCollectionComponent* SpawnCollection(UGeometryCollection* Collection, UStaticMeshComponent* SourceMesh);
+	UGeometryCollectionComponent* SpawnCollection(UGeometryCollection* Collection, UStaticMeshComponent* SourceMesh, bool bSimulate);
+
+	void RequestLoad();
+
+	void HandleCollectionLoaded();
+
+	void CheckPreloadDistance();
 
 	void ApplyBreakFields(FShatterHit Hit);
 
@@ -107,6 +114,16 @@ private:
 	UPROPERTY()
 	TObjectPtr<UGeometryCollectionComponent> BrokenCollection;
 
+	// preloaded mode only, hidden and not simulating until the break
+	UPROPERTY()
+	TObjectPtr<UGeometryCollectionComponent> PreloadedCollection;
+
+	TSharedPtr<FStreamableHandle> LoadHandle;
+
+	FShatterHit PendingHit;
+
+	bool bBreakPending = false;
+
 	// weak, EndPlay can come after the world is gone
 	TWeakObjectPtr<UShatterBudgetSubsystem> Budget;
 
@@ -121,6 +138,8 @@ private:
 	FTimerHandle RemoveTimer;
 
 	FTimerHandle FreezeTimer;
+
+	FTimerHandle StreamTimer;
 
 	float Integrity = 0.f;
 

@@ -42,6 +42,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ShatterSmith")
 	int32 GetEvictions() const { return Evictions; }
 
+	bool GetViewLocation(FVector& OutLocation) const;
+
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 
@@ -49,8 +51,6 @@ private:
 	int32 CountPieces(const FShatterBudgetEntry& Entry) const;
 
 	int32 FindVictim() const;
-
-	bool GetViewLocation(FVector& OutLocation) const;
 
 	TArray<FShatterBudgetEntry> Entries;
 
