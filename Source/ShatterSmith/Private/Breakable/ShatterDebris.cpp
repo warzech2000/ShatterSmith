@@ -1,6 +1,7 @@
 #include "Breakable/ShatterDebris.h"
 
 #include "ShatterSmith.h"
+#include "Breakable/ShatterFreezeSubsystem.h"
 #include "GeometryCollection/GeometryCollection.h"
 #include "GeometryCollection/GeometryCollectionComponent.h"
 #include "GeometryCollection/GeometryCollectionEngineRemoval.h"
@@ -23,8 +24,11 @@ EShatterDebrisMode FShatterDebris::Setup(UGeometryCollectionComponent* Collectio
 		mode = EShatterDebrisMode::Fade;
 	}
 
-	//todo freeze into instances, fades for now
-	if (mode == EShatterDebrisMode::FreezeToInstances) mode = EShatterDebrisMode::Fade;
+	if (mode == EShatterDebrisMode::FreezeToInstances && !UShatterFreezeSubsystem::CanFreeze(Rest))
+	{
+		UE_LOG(LogShatter, Warning, TEXT("%s can't be frozen into instances (needs 5.6 and mesh data). Fading instead"), *Rest->GetName());
+		mode = EShatterDebrisMode::Fade;
+	}
 
 	Collection->bAllowRemovalOnSleep = mode == EShatterDebrisMode::RemoveOnSleep;
 
@@ -105,6 +109,29 @@ void FShatterDebris::ShrinkAll(UGeometryCollectionComponent* Collection, float D
 	}
 
 	SetBreakRemoval(Collection, Data);
+}
+
+bool FShatterDebris::IsSettled(UGeometryCollectionComponent* Collection)
+{
+	if (!Collection || !Collection->GetRestCollection()) return true;
+
+	FGeometryDynamicCollection* Dynamic = Collection->GetDynamicCollection();
+	if (!Dynamic) return false;
+
+	FGeometryCollectionDynamicStateFacade State(*Dynamic);
+	if (!State.IsValid()) return false;
+
+	const FGeometryCollection& Geometry = *Collection->GetRestCollection()->GetGeometryCollection();
+	const TManagedArray<int32>* Levels = Geometry.FindAttribute<int32>("Level", FGeometryCollection::TransformGroup);
+
+	for (int32 i = 0; i < Geometry.Parent.Num(); i++)
+	{
+		// deeper than the sim level never gets made, those still say active
+		if (Levels && (*Levels)[i] > Collection->MaxSimulatedLevel) continue;
+
+		if (State.IsActive(i) && !State.IsSleeping(i)) return false;
+	}
+	return true;
 }
 
 float FShatterDebris::GetLifetime(const FShatterGroupSettings& Group, const FShatterQualityPreset& Preset)

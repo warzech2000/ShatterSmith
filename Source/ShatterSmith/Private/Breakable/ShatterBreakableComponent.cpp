@@ -5,6 +5,7 @@
 #include "Settings/ShatterPerformanceSettings.h"
 #include "Budget/ShatterBudgetSubsystem.h"
 #include "Breakable/ShatterDebris.h"
+#include "Breakable/ShatterFreezeSubsystem.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "Field/FieldSystemObjects.h"
@@ -44,6 +45,7 @@ void UShatterBreakableComponent::EndPlay(const EEndPlayReason::Type EndPlayReaso
 	{
 		Budget->Unregister(this);
 	}
+	ReleaseFrozen();
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -113,6 +115,11 @@ void UShatterBreakableComponent::Break(const FShatterHit& Hit)
 		{
 			GetWorld()->GetTimerManager().SetTimer(SleepTimer, this, &UShatterBreakableComponent::ApplySleepTimes, 0.1f, true);
 		}
+		else if (mode == EShatterDebrisMode::FreezeToInstances)
+		{
+			BreakTime = GetWorld()->GetTimeSeconds();
+			GetWorld()->GetTimerManager().SetTimer(FreezeTimer, this, &UShatterBreakableComponent::CheckFreeze, 0.5f, true);
+		}
 		BrokenCollection->OnFullyDecayedEvent.AddDynamic(this, &UShatterBreakableComponent::HandleFullyDecayed);
 
 		FTimerDelegate FieldDelegate = FTimerDelegate::CreateUObject(this, &UShatterBreakableComponent::ApplyBreakFields, Hit);
@@ -124,6 +131,8 @@ void UShatterBreakableComponent::Break(const FShatterHit& Hit)
 
 void UShatterBreakableComponent::RemoveDebris(bool bFadeOut)
 {
+	ReleaseFrozen();
+
 	if (!BrokenCollection) return;
 
 	if (Budget.IsValid())
@@ -133,6 +142,7 @@ void UShatterBreakableComponent::RemoveDebris(bool bFadeOut)
 
 	FTimerManager& Timers = GetWorld()->GetTimerManager();
 	Timers.ClearTimer(SleepTimer);
+	Timers.ClearTimer(FreezeTimer);
 
 	if (bFadeOut)
 	{
@@ -170,6 +180,52 @@ void UShatterBreakableComponent::ApplySleepTimes()
 	{
 		GetWorld()->GetTimerManager().ClearTimer(SleepTimer);
 	}
+}
+
+void UShatterBreakableComponent::CheckFreeze()
+{
+	if (!BrokenCollection)
+	{
+		GetWorld()->GetTimerManager().ClearTimer(FreezeTimer);
+		return;
+	}
+
+	// waits for everything to sleep, lifetime is the longest it waits
+	float lifetime = FShatterDebris::GetLifetime(GetGroupSettings(), UShatterPerformanceSettings::Get()->GetActivePreset());
+	bool bTimeUp = GetWorld()->GetTimeSeconds() - BreakTime >= lifetime;
+	if (!bTimeUp && !FShatterDebris::IsSettled(BrokenCollection)) return;
+
+	GetWorld()->GetTimerManager().ClearTimer(FreezeTimer);
+
+	Freezer = GetWorld()->GetSubsystem<UShatterFreezeSubsystem>();
+	if (Freezer.IsValid())
+	{
+		FrozenDebris = Freezer->Freeze(BrokenCollection);
+	}
+
+	if (FrozenDebris == INDEX_NONE)
+	{
+		RemoveDebris(true);
+		return;
+	}
+
+	// instances took over, the collection can go right away
+	if (Budget.IsValid())
+	{
+		Budget->Unregister(this);
+	}
+	DestroyDebris();
+}
+
+void UShatterBreakableComponent::ReleaseFrozen()
+{
+	if (FrozenDebris == INDEX_NONE) return;
+
+	if (Freezer.IsValid())
+	{
+		Freezer->Release(FrozenDebris);
+	}
+	FrozenDebris = INDEX_NONE;
 }
 
 const FShatterGroupSettings& UShatterBreakableComponent::GetGroupSettings() const

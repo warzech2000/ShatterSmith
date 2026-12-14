@@ -20,7 +20,15 @@ public class ShatterSmith : ModuleRules
 		{
 			"Chaos",
 			"GeometryCollectionEngine",
-			"FieldSystemEngine"
+			"FieldSystemEngine",
+			"MeshDescription",
+			"StaticMeshDescription"
 		});
+
+		// frozen debris needs the ISM pool module, it only has these names from 5.6
+		if (Target.Version.MajorVersion > 5 || Target.Version.MinorVersion >= 6)
+		{
+			PrivateDependencyModuleNames.Add("ISMPool");
+		}
 	}
 }

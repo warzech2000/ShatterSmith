@@ -12,6 +12,7 @@ class UGeometryCollection;
 class UGeometryCollectionComponent;
 class UStaticMeshComponent;
 class UShatterBudgetSubsystem;
+class UShatterFreezeSubsystem;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnShatterDamagedSignature, const FShatterHit&, Hit, float, IntegrityLeft);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnShatterBrokenSignature, const FShatterHit&, Hit);
@@ -97,6 +98,10 @@ private:
 
 	void ApplySleepTimes();
 
+	void CheckFreeze();
+
+	void ReleaseFrozen();
+
 	void DestroyDebris();
 
 	UPROPERTY()
@@ -105,9 +110,17 @@ private:
 	// weak, EndPlay can come after the world is gone
 	TWeakObjectPtr<UShatterBudgetSubsystem> Budget;
 
+	TWeakObjectPtr<UShatterFreezeSubsystem> Freezer;
+
+	int32 FrozenDebris = INDEX_NONE;
+
+	double BreakTime = 0.0;
+
 	FTimerHandle SleepTimer;
 
 	FTimerHandle RemoveTimer;
+
+	FTimerHandle FreezeTimer;
 
 	float Integrity = 0.f;
 

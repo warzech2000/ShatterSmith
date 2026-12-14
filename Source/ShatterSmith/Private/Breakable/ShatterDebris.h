@@ -17,6 +17,9 @@ public:
 
 	static void ShrinkAll(UGeometryCollectionComponent* Collection, float Duration);
 
+	// true when every simulated piece is asleep
+	static bool IsSettled(UGeometryCollectionComponent* Collection);
+
 	static float GetLifetime(const FShatterGroupSettings& Group, const FShatterQualityPreset& Preset);
 
 private:
