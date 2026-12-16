@@ -114,9 +114,13 @@ FShatterFracturePlan FShatterFracturePlan::Make(const UStaticMesh* Mesh, FName U
 		PieceCount *= UsageClass->PieceCountScale;
 	}
 
-	//todo collision is baked into the asset, so every platform gets default quality here
+	// asset is shared by all qualities, so hulls go down to the smallest size any of them wants
 	auto Performance = UShatterPerformanceSettings::Get();
-	Plan.Params.MinCollisionSize = Performance->GetQualityPreset(Performance->DefaultQuality).MinCollisionPieceSize;
+	Plan.Params.MinCollisionSize = Performance->GetQualityPreset(EShatterQuality::Low).MinCollisionPieceSize;
+	for (int32 i = 1; i <= (int32)EShatterQuality::Epic; i++)
+	{
+		Plan.Params.MinCollisionSize = FMath::Min(Plan.Params.MinCollisionSize, Performance->GetQualityPreset((EShatterQuality)i).MinCollisionPieceSize);
+	}
 
 	if (const FShatterGroupSettings* Group = UShatterPerformanceSettings::Get()->FindGroup(UShatterSettings::Get()->DefaultGroup))
 	{

@@ -1,6 +1,7 @@
 #include "Breakable/ShatterBreakableComponent.h"
 
 #include "ShatterSmith.h"
+#include "ShatterStats.h"
 #include "Settings/ShatterSettings.h"
 #include "Settings/ShatterPerformanceSettings.h"
 #include "Budget/ShatterBudgetSubsystem.h"
@@ -16,6 +17,8 @@
 #include "GeometryCollection/GeometryCollectionComponent.h"
 #include "GeometryCollection/GeometryCollectionObject.h"
 #include "TimerManager.h"
+
+DECLARE_CYCLE_STAT(TEXT("Break"), STAT_ShatterBreak, STATGROUP_ShatterSmith);
 
 UShatterBreakableComponent::UShatterBreakableComponent()
 {
@@ -117,6 +120,8 @@ void UShatterBreakableComponent::ApplyHit(const FShatterHit& Hit)
 void UShatterBreakableComponent::Break(const FShatterHit& Hit)
 {
 	if (bBroken || bBreakPending) return;
+
+	SCOPE_CYCLE_COUNTER(STAT_ShatterBreak);
 
 	UStaticMeshComponent* SourceMesh = FindSourceMesh();
 	UGeometryCollection* Collection = GeometryCollection.Get();

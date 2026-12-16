@@ -1,5 +1,6 @@
 #include "Budget/ShatterBudgetSubsystem.h"
 
+#include "ShatterStats.h"
 #include "Breakable/ShatterBreakableComponent.h"
 #include "Settings/ShatterPerformanceSettings.h"
 #include "Engine/World.h"
@@ -8,7 +9,20 @@
 #include "GeometryCollection/GeometryCollectionObject.h"
 #include "GeometryCollection/GeometryCollection.h"
 #include "GeometryCollectionProxyData.h"
+#include "ProfilingDebugging/CountersTrace.h"
 #include "TimerManager.h"
+
+DECLARE_CYCLE_STAT(TEXT("Check budget"), STAT_ShatterCheckBudget, STATGROUP_ShatterSmith);
+DECLARE_DWORD_ACCUMULATOR_STAT(TEXT("Active collections"), STAT_ShatterCollections, STATGROUP_ShatterSmith);
+DECLARE_DWORD_ACCUMULATOR_STAT(TEXT("Simulated pieces"), STAT_ShatterPieces, STATGROUP_ShatterSmith);
+DECLARE_DWORD_ACCUMULATOR_STAT(TEXT("Swaps"), STAT_ShatterSwaps, STATGROUP_ShatterSmith);
+DECLARE_DWORD_ACCUMULATOR_STAT(TEXT("Evictions"), STAT_ShatterEvictions, STATGROUP_ShatterSmith);
+
+// same numbers for insights
+TRACE_DECLARE_INT_COUNTER(ShatterCollections, TEXT("ShatterSmith/Active collections"));
+TRACE_DECLARE_INT_COUNTER(ShatterPieces, TEXT("ShatterSmith/Simulated pieces"));
+TRACE_DECLARE_INT_COUNTER(ShatterSwaps, TEXT("ShatterSmith/Swaps"));
+TRACE_DECLARE_INT_COUNTER(ShatterEvictions, TEXT("ShatterSmith/Evictions"));
 
 void UShatterBudgetSubsystem::Deinitialize()
 {
@@ -17,6 +31,10 @@ void UShatterBudgetSubsystem::Deinitialize()
 		World->GetTimerManager().ClearTimer(CheckTimer);
 	}
 	Entries.Reset();
+	TotalPieces = 0;
+	Swaps = 0;
+	Evictions = 0;
+	UpdateStats();
 
 	Super::Deinitialize();
 }
@@ -53,6 +71,7 @@ void UShatterBudgetSubsystem::Register(UShatterBreakableComponent* Breakable, UG
 	}
 
 	Entries.Add(Entry);
+	Swaps++;
 
 	if (!CheckTimer.IsValid())
 	{
@@ -76,6 +95,8 @@ void UShatterBudgetSubsystem::Unregister(UShatterBreakableComponent* Breakable)
 
 void UShatterBudgetSubsystem::CheckBudget()
 {
+	SCOPE_CYCLE_COUNTER(STAT_ShatterCheckBudget);
+
 	TotalPieces = 0;
 	for (int32 i = Entries.Num() - 1; i >= 0; i--)
 	{
@@ -112,6 +133,22 @@ void UShatterBudgetSubsystem::CheckBudget()
 	{
 		GetWorld()->GetTimerManager().ClearTimer(CheckTimer);
 	}
+
+	UpdateStats();
+}
+
+//todo with more than one pie world the last one to update wins
+void UShatterBudgetSubsystem::UpdateStats() const
+{
+	SET_DWORD_STAT(STAT_ShatterCollections, Entries.Num());
+	SET_DWORD_STAT(STAT_ShatterPieces, TotalPieces);
+	SET_DWORD_STAT(STAT_ShatterSwaps, Swaps);
+	SET_DWORD_STAT(STAT_ShatterEvictions, Evictions);
+
+	TRACE_COUNTER_SET(ShatterCollections, Entries.Num());
+	TRACE_COUNTER_SET(ShatterPieces, TotalPieces);
+	TRACE_COUNTER_SET(ShatterSwaps, Swaps);
+	TRACE_COUNTER_SET(ShatterEvictions, Evictions);
 }
 
 int32 UShatterBudgetSubsystem::CountPieces(const FShatterBudgetEntry& Entry) const

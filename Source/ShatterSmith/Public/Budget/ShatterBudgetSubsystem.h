@@ -42,6 +42,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ShatterSmith")
 	int32 GetEvictions() const { return Evictions; }
 
+	UFUNCTION(BlueprintPure, Category = "ShatterSmith")
+	int32 GetSwaps() const { return Swaps; }
+
 	bool GetViewLocation(FVector& OutLocation) const;
 
 protected:
@@ -52,6 +55,8 @@ private:
 
 	int32 FindVictim() const;
 
+	void UpdateStats() const;
+
 	TArray<FShatterBudgetEntry> Entries;
 
 	FTimerHandle CheckTimer;
@@ -59,4 +64,6 @@ private:
 	int32 TotalPieces = 0;
 
 	int32 Evictions = 0;
+
+	int32 Swaps = 0;
 };

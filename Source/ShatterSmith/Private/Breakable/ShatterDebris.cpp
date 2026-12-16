@@ -10,6 +10,9 @@
 
 using GeometryCollection::Facades::FRemoveOnBreakData;
 
+// comes from Config/Engine.ini of the plugin, hits the world and nothing else
+static const FName SmallDebrisProfile("ShatterSmallDebris");
+
 EShatterDebrisMode FShatterDebris::Setup(UGeometryCollectionComponent* Collection, const FShatterGroupSettings& Group, const FShatterQualityPreset& Preset)
 {
 	EShatterDebrisMode mode = Group.DebrisMode;
@@ -42,6 +45,8 @@ EShatterDebrisMode FShatterDebris::Setup(UGeometryCollectionComponent* Collectio
 	TArray<FRemoveOnBreakData> Data;
 	Data.SetNum(Geometry.Parent.Num());
 	bool bAny = false;
+	TArray<int32> Small;
+	TArray<int32> Normal;
 
 	for (int32 i = 0; i < Data.Num(); i++)
 	{
@@ -55,13 +60,22 @@ EShatterDebrisMode FShatterDebris::Setup(UGeometryCollectionComponent* Collectio
 		{
 			Data[i] = FRemoveOnBreakData(true, FVector2f(1.f, 3.f), false, FVector2f(0.5f, 1.f));
 			bAny = true;
+			Small.Add(i);
+			continue;
 		}
-		else if (mode == EShatterDebrisMode::Fade)
+
+		Normal.Add(i);
+		if (mode == EShatterDebrisMode::Fade)
 		{
 			Data[i] = FRemoveOnBreakData(true, FVector2f(lifetime * 0.8f, lifetime * 1.2f), false, FVector2f(1.f, 2.f));
 			bAny = true;
 		}
 	}
+
+	// hulls are the same on every quality, lower ones just let more pieces skip each other
+	// pooled ones can still have this from last time, so the normal ones get cleared
+	Collection->SetPerParticleCollisionProfileName(Normal, NAME_None);
+	Collection->SetPerParticleCollisionProfileName(Small, SmallDebrisProfile);
 
 	if (bAny)
 	{
