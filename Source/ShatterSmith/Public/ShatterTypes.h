@@ -100,6 +100,10 @@ struct SHATTERSMITH_API FShatterGroupSettings
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Group")
 	EShatterSwapMode SwapMode = EShatterSwapMode::SpawnOnBreak;
 
+	// hidden collections kept ready per asset
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Group", meta = (ClampMin = "1", EditCondition = "SwapMode == EShatterSwapMode::Pooled"))
+	int32 PoolSize = 4;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Group")
 	EShatterDebrisMode DebrisMode = EShatterDebrisMode::Fade;
 

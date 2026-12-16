@@ -13,6 +13,7 @@ class UGeometryCollectionComponent;
 class UStaticMeshComponent;
 class UShatterBudgetSubsystem;
 class UShatterFreezeSubsystem;
+class UShatterPoolSubsystem;
 struct FStreamableHandle;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnShatterDamagedSignature, const FShatterHit&, Hit, float, IntegrityLeft);
@@ -128,6 +129,9 @@ private:
 	TWeakObjectPtr<UShatterBudgetSubsystem> Budget;
 
 	TWeakObjectPtr<UShatterFreezeSubsystem> Freezer;
+
+	// set when the broken collection came from the pool, it goes back there instead of being destroyed
+	TWeakObjectPtr<UShatterPoolSubsystem> Pool;
 
 	int32 FrozenDebris = INDEX_NONE;
 

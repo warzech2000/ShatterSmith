@@ -6,6 +6,7 @@
 #include "Budget/ShatterBudgetSubsystem.h"
 #include "Breakable/ShatterDebris.h"
 #include "Breakable/ShatterFreezeSubsystem.h"
+#include "Breakable/ShatterPoolSubsystem.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -40,14 +41,15 @@ void UShatterBreakableComponent::BeginPlay()
 		}
 	}
 
-	if (GetGroupSettings().SwapMode == EShatterSwapMode::Preloaded)
+	EShatterSwapMode swapMode = GetGroupSettings().SwapMode;
+	if (swapMode == EShatterSwapMode::Preloaded || swapMode == EShatterSwapMode::Pooled)
 	{
 		RequestLoad();
 	}
 	else if (!GeometryCollection.IsNull())
 	{
 		// loads when the player gets close so the break itself doesn't hitch, start is spread so props don't all check on the same frame
-		//todo pooled and root proxy use this too until they are done
+		//todo root proxy uses this too until it's done
 		GetWorld()->GetTimerManager().SetTimer(StreamTimer, this, &UShatterBreakableComponent::CheckPreloadDistance, 1.f, true, FMath::FRandRange(0.1f, 1.f));
 	}
 }
@@ -59,6 +61,12 @@ void UShatterBreakableComponent::EndPlay(const EEndPlayReason::Type EndPlayReaso
 		Budget->Unregister(this);
 	}
 	ReleaseFrozen();
+
+	// pooled debris belongs to the pool actor, it would outlive us
+	if (Pool.IsValid() && BrokenCollection)
+	{
+		DestroyDebris();
+	}
 
 	if (LoadHandle.IsValid())
 	{
@@ -146,7 +154,22 @@ void UShatterBreakableComponent::Break(const FShatterHit& Hit)
 	}
 	else
 	{
-		BrokenCollection = SpawnCollection(Collection, SourceMesh, true);
+		int32 maxLevel = UShatterPerformanceSettings::Get()->GetActivePreset().MaxFractureLevel;
+		UShatterPoolSubsystem* PoolSystem = GetGroupSettings().SwapMode == EShatterSwapMode::Pooled ? GetWorld()->GetSubsystem<UShatterPoolSubsystem>() : nullptr;
+		if (PoolSystem)
+		{
+			BrokenCollection = PoolSystem->Acquire(Collection, SourceMesh, maxLevel);
+		}
+
+		if (BrokenCollection)
+		{
+			Pool = PoolSystem;
+		}
+		else
+		{
+			// pool ran dry or isn't used, this one just gets destroyed later
+			BrokenCollection = SpawnCollection(Collection, SourceMesh, true);
+		}
 	}
 
 	SourceMesh->SetVisibility(false);
@@ -213,9 +236,19 @@ void UShatterBreakableComponent::DestroyDebris()
 
 	if (BrokenCollection)
 	{
-		BrokenCollection->DestroyComponent();
+		BrokenCollection->OnFullyDecayedEvent.RemoveAll(this);
+
+		if (Pool.IsValid())
+		{
+			Pool->Release(BrokenCollection);
+		}
+		else
+		{
+			BrokenCollection->DestroyComponent();
+		}
 		BrokenCollection = nullptr;
 	}
+	Pool = nullptr;
 }
 
 void UShatterBreakableComponent::HandleFullyDecayed()
@@ -346,6 +379,14 @@ void UShatterBreakableComponent::HandleCollectionLoaded()
 		bBreakPending = false;
 		Break(PendingHit);
 		return;
+	}
+
+	if (!bBroken && GetGroupSettings().SwapMode == EShatterSwapMode::Pooled)
+	{
+		if (UShatterPoolSubsystem* PoolSystem = GetWorld()->GetSubsystem<UShatterPoolSubsystem>())
+		{
+			PoolSystem->Warm(Collection, GetGroupSettings().PoolSize);
+		}
 	}
 
 	if (!bBroken && !PreloadedCollection && GetGroupSettings().SwapMode == EShatterSwapMode::Preloaded)
