@@ -70,6 +70,10 @@ public:
 
 	const FShatterGroupSettings& GetGroupSettings() const;
 
+	// from the material class, 1 when there is nothing set for this effect
+	UFUNCTION(BlueprintPure, Category = "ShatterSmith")
+	float GetEffectMultiplier(FGameplayTag Effect) const;
+
 	UFUNCTION(BlueprintPure, Category = "ShatterSmith")
 	bool IsBroken() const { return bBroken; }
 
@@ -98,6 +102,8 @@ private:
 	void HandleCollectionLoaded();
 
 	void CheckPreloadDistance();
+
+	void HandleBreakDelay();
 
 	void ApplyBreakFields(FShatterHit Hit);
 
@@ -152,6 +158,8 @@ private:
 	FTimerHandle FreezeTimer;
 
 	FTimerHandle StreamTimer;
+
+	FTimerHandle DelayTimer;
 
 	float Integrity = 0.f;
 

@@ -2,6 +2,7 @@
 
 #include "ShatterSmith.h"
 #include "ShatterStats.h"
+#include "Settings/ShatterFractureSettings.h"
 #include "Settings/ShatterSettings.h"
 #include "Settings/ShatterPerformanceSettings.h"
 #include "Budget/ShatterBudgetSubsystem.h"
@@ -81,6 +82,7 @@ void UShatterBreakableComponent::EndPlay(const EEndPlayReason::Type EndPlayReaso
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(StreamTimer);
+		World->GetTimerManager().ClearTimer(DelayTimer);
 	}
 
 	Super::EndPlay(EndPlayReason);
@@ -108,13 +110,49 @@ void UShatterBreakableComponent::ApplyHit(const FShatterHit& Hit)
 {
 	if (bBroken || Hit.Damage <= 0.f) return;
 
-	Integrity = FMath::Max(Integrity - Hit.Damage, 0.f);
-	OnDamaged.Broadcast(Hit, Integrity);
+	// 0 in the material class means immune
+	FShatterHit scaledHit = Hit;
+	scaledHit.Damage *= GetEffectMultiplier(Hit.Effect);
+	if (scaledHit.Damage <= 0.f) return;
 
-	if (Integrity <= 0.f)
+	Integrity = FMath::Max(Integrity - scaledHit.Damage, 0.f);
+	OnDamaged.Broadcast(scaledHit, Integrity);
+
+	if (Integrity > 0.f) return;
+
+	if (!Hit.bUseForce || Hit.Force.Delay <= 0.f)
 	{
-		Break(Hit);
+		Break(scaledHit);
+		return;
 	}
+
+	// first delayed hit wins, anything without a delay still breaks it right away
+	FTimerManager& Timers = GetWorld()->GetTimerManager();
+	if (bBroken || bBreakPending || Timers.IsTimerActive(DelayTimer)) return;
+
+	PendingHit = scaledHit;
+	Timers.SetTimer(DelayTimer, this, &UShatterBreakableComponent::HandleBreakDelay, Hit.Force.Delay, false);
+	RequestLoad();
+}
+
+void UShatterBreakableComponent::HandleBreakDelay()
+{
+	Break(PendingHit);
+}
+
+float UShatterBreakableComponent::GetEffectMultiplier(FGameplayTag Effect) const
+{
+	if (!Effect.IsValid()) return 1.f;
+
+	const FShatterMaterialClass* Material = UShatterFractureSettings::Get()->FindMaterialClass(MaterialClass);
+	if (!Material) return 1.f;
+
+	// Fire.Something uses the Fire value if it has no own one
+	for (FGameplayTag tag = Effect; tag.IsValid(); tag = tag.RequestDirectParent())
+	{
+		if (const float* Found = Material->EffectMultipliers.Find(tag)) return FMath::Max(*Found, 0.f);
+	}
+	return 1.f;
 }
 
 void UShatterBreakableComponent::Break(const FShatterHit& Hit)
@@ -122,6 +160,8 @@ void UShatterBreakableComponent::Break(const FShatterHit& Hit)
 	if (bBroken || bBreakPending) return;
 
 	SCOPE_CYCLE_COUNTER(STAT_ShatterBreak);
+
+	GetWorld()->GetTimerManager().ClearTimer(DelayTimer);
 
 	UStaticMeshComponent* SourceMesh = FindSourceMesh();
 	UGeometryCollection* Collection = GeometryCollection.Get();
@@ -424,7 +464,7 @@ void UShatterBreakableComponent::CheckPreloadDistance()
 		RequestLoad();
 	}
 	// lets go a bit further out so it doesn't flip at the edge
-	else if (LoadHandle.IsValid() && !bBreakPending && distSq > FMath::Square(distance * 1.25f))
+	else if (LoadHandle.IsValid() && !bBreakPending && !World->GetTimerManager().IsTimerActive(DelayTimer) && distSq > FMath::Square(distance * 1.25f))
 	{
 		LoadHandle->ReleaseHandle();
 		LoadHandle.Reset();
@@ -475,14 +515,15 @@ void UShatterBreakableComponent::ApplyForce(const FShatterHit& Hit)
 	// explosions can start outside, strain has to start on the object itself
 	FVector hitPoint = bounds.GetBox().GetClosestPointTo(Hit.Location);
 	float radius = Hit.Radius > 0.f ? Hit.Radius : bounds.SphereRadius * 2.f;
+	float strain = Force.Strain * GetEffectMultiplier(Hit.Effect);
 
 	URadialFalloff* StrainField = NewObject<URadialFalloff>(this);
-	StrainField->SetRadialFalloff(Force.Strain, 0.f, 1.f, 0.f, radius, hitPoint, GetFieldFalloff(Force.Falloff));
+	StrainField->SetRadialFalloff(strain, 0.f, 1.f, 0.f, radius, hitPoint, GetFieldFalloff(Force.Falloff));
 	BrokenCollection->ApplyPhysicsField(true, EGeometryCollectionPhysicsTypeEnum::Chaos_ExternalClusterStrain, nullptr, StrainField);
 
 	// small radius can miss every piece, the closest one always cracks so it never stays whole
 	int32 root = BrokenCollection->GetRootIndex();
-	BrokenCollection->ApplyExternalStrain(root, hitPoint, 0.f, 0, 1.f, FMath::Max(Force.Strain, BreakStrain));
+	BrokenCollection->ApplyExternalStrain(root, hitPoint, 0.f, 0, 1.f, FMath::Max(strain, BreakStrain));
 
 	GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateUObject(this, &UShatterBreakableComponent::PushPieces, Hit, 10));
 

@@ -86,6 +86,10 @@ struct SHATTERSMITH_API FShatterForce
 	// chance to fall apart into the smallest pieces
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Force", meta = (ClampMin = "0", ClampMax = "1"))
 	float CrumbleChance = 0.f;
+
+	// time between the last hit and the break
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Force", meta = (ClampMin = "0", Units = "s"))
+	float Delay = 0.f;
 };
 
 USTRUCT(BlueprintType)
