@@ -441,6 +441,12 @@ void UShatterBreakableComponent::ApplyBreakFields(FShatterHit Hit)
 		return;
 	}
 
+	if (Hit.bUseForce)
+	{
+		ApplyForce(Hit);
+		return;
+	}
+
 	const FBoxSphereBounds& Bounds = BrokenCollection->Bounds;
 	const FVector Origin = FVector::Dist(Hit.Location, Bounds.Origin) <= Bounds.SphereRadius ? Hit.Location : Bounds.Origin;
 	const float Radius = FMath::Max(Hit.Radius, Bounds.SphereRadius * 2.f);
@@ -452,4 +458,86 @@ void UShatterBreakableComponent::ApplyBreakFields(FShatterHit Hit)
 	URadialVector* PushField = NewObject<URadialVector>(this);
 	PushField->SetRadialVector(BreakImpulse, Origin);
 	BrokenCollection->ApplyPhysicsField(true, EGeometryCollectionPhysicsTypeEnum::Chaos_LinearVelocity, nullptr, PushField);
+}
+
+static EFieldFalloffType GetFieldFalloff(EShatterFalloff Falloff)
+{
+	if (Falloff == EShatterFalloff::Linear) return EFieldFalloffType::Field_Falloff_Linear;
+	if (Falloff == EShatterFalloff::Squared) return EFieldFalloffType::Field_Falloff_Squared;
+	return EFieldFalloffType::Field_FallOff_None;
+}
+
+void UShatterBreakableComponent::ApplyForce(const FShatterHit& Hit)
+{
+	const FShatterForce& Force = Hit.Force;
+	FBoxSphereBounds bounds = BrokenCollection->Bounds;
+
+	// explosions can start outside, strain has to start on the object itself
+	FVector hitPoint = bounds.GetBox().GetClosestPointTo(Hit.Location);
+	float radius = Hit.Radius > 0.f ? Hit.Radius : bounds.SphereRadius * 2.f;
+
+	URadialFalloff* StrainField = NewObject<URadialFalloff>(this);
+	StrainField->SetRadialFalloff(Force.Strain, 0.f, 1.f, 0.f, radius, hitPoint, GetFieldFalloff(Force.Falloff));
+	BrokenCollection->ApplyPhysicsField(true, EGeometryCollectionPhysicsTypeEnum::Chaos_ExternalClusterStrain, nullptr, StrainField);
+
+	// small radius can miss every piece, the closest one always cracks so it never stays whole
+	int32 root = BrokenCollection->GetRootIndex();
+	BrokenCollection->ApplyExternalStrain(root, hitPoint, 0.f, 0, 1.f, FMath::Max(Force.Strain, BreakStrain));
+
+	GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateUObject(this, &UShatterBreakableComponent::PushPieces, Hit, 10));
+
+	if (Force.CrumbleChance > 0.f && FMath::FRand() <= Force.CrumbleChance)
+	{
+		Crumble(BrokenCollection->MaxSimulatedLevel);
+	}
+}
+
+void UShatterBreakableComponent::PushPieces(FShatterHit Hit, int32 TriesLeft)
+{
+	if (!BrokenCollection) return;
+
+	// pushing before it cracks counts twice, once for the whole object and once for the piece
+	if (!BrokenCollection->IsRootBroken() && TriesLeft > 0)
+	{
+		GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateUObject(this, &UShatterBreakableComponent::PushPieces, Hit, TriesLeft - 1));
+		return;
+	}
+
+	const FShatterForce& Force = Hit.Force;
+	float speed = Force.PieceVelocity;
+	float mass = BrokenCollection->GetMass();
+	if (mass > 0.f) speed += Force.Impulse / mass;
+	if (speed <= 0.f) return;
+
+	UFieldNodeBase* Push = nullptr;
+	if (Force.PushMode == EShatterPushMode::HitDirection && !Hit.Direction.IsNearlyZero())
+	{
+		Push = NewObject<UUniformVector>(this)->SetUniformVector(speed, Hit.Direction.GetSafeNormal());
+	}
+	else
+	{
+		Push = NewObject<URadialVector>(this)->SetRadialVector(speed, Hit.Location);
+	}
+
+	if (Hit.Radius > 0.f)
+	{
+		URadialFalloff* PushFalloff = NewObject<URadialFalloff>(this);
+		PushFalloff->SetRadialFalloff(1.f, 0.f, 1.f, 0.f, Hit.Radius, Hit.Location, GetFieldFalloff(Force.Falloff));
+
+		Push = NewObject<UOperatorField>(this)->SetOperatorField(1.f, PushFalloff, Push, EFieldOperationType::Field_Multiply);
+	}
+
+	// only loose pieces, the part that is still in one chunk doesn't get pushed
+	UFieldSystemMetaDataProcessingResolution* LooseOnly = NewObject<UFieldSystemMetaDataProcessingResolution>(this);
+	LooseOnly->SetMetaDataaProcessingResolutionType(EFieldResolutionType::Field_Resolution_DisabledParents);
+	BrokenCollection->ApplyPhysicsField(true, EGeometryCollectionPhysicsTypeEnum::Chaos_LinearVelocity, LooseOnly, Push);
+}
+
+void UShatterBreakableComponent::Crumble(int32 LevelsLeft)
+{
+	if (!BrokenCollection || LevelsLeft <= 0) return;
+
+	// engine only opens one level per call, so go again next tick for the smaller ones
+	BrokenCollection->CrumbleActiveClusters();
+	GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateUObject(this, &UShatterBreakableComponent::Crumble, LevelsLeft - 1));
 }

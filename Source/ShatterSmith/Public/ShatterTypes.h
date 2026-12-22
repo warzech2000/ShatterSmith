@@ -44,6 +44,50 @@ enum class EShatterFractureMethod : uint8
 	Brick
 };
 
+UENUM(BlueprintType)
+enum class EShatterFalloff : uint8
+{
+	None,
+	Linear,
+	Squared
+};
+
+//todo random and inward, electric and implosion will need them
+UENUM(BlueprintType)
+enum class EShatterPushMode : uint8
+{
+	Outward,
+	HitDirection
+};
+
+// how hard the break is, defaults are the same as a plain break
+USTRUCT(BlueprintType)
+struct SHATTERSMITH_API FShatterForce
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Force", meta = (ClampMin = "0"))
+	float Strain = 500000.f;
+
+	// from the hit point to the hit radius, for strain and push
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Force")
+	EShatterFalloff Falloff = EShatterFalloff::None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Force")
+	EShatterPushMode PushMode = EShatterPushMode::Outward;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Force", meta = (ClampMin = "0", Units = "cm/s"))
+	float PieceVelocity = 300.f;
+
+	// gets divided by the mass of the whole object, so heavy things move less
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Force", meta = (ClampMin = "0"))
+	float Impulse = 0.f;
+
+	// chance to fall apart into the smallest pieces
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Force", meta = (ClampMin = "0", ClampMax = "1"))
+	float CrumbleChance = 0.f;
+};
+
 USTRUCT(BlueprintType)
 struct SHATTERSMITH_API FShatterHit
 {
@@ -66,6 +110,13 @@ struct SHATTERSMITH_API FShatterHit
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit")
 	TObjectPtr<AActor> Instigator = nullptr;
+
+	// off = the breakable uses its own break strain and impulse
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit")
+	bool bUseForce = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit", meta = (EditCondition = "bUseForce"))
+	FShatterForce Force;
 };
 
 USTRUCT(BlueprintType)

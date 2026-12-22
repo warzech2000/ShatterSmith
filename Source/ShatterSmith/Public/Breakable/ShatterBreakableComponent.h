@@ -101,6 +101,12 @@ private:
 
 	void ApplyBreakFields(FShatterHit Hit);
 
+	void ApplyForce(const FShatterHit& Hit);
+
+	void PushPieces(FShatterHit Hit, int32 TriesLeft);
+
+	void Crumble(int32 LevelsLeft);
+
 	UFUNCTION()
 	void HandleFullyDecayed();
 
@@ -121,6 +127,8 @@ private:
 
 	TSharedPtr<FStreamableHandle> LoadHandle;
 
+	// property so a destroyed instigator gets cleared while we wait
+	UPROPERTY()
 	FShatterHit PendingHit;
 
 	bool bBreakPending = false;
