@@ -11,6 +11,7 @@ class UDamageType;
 class UGeometryCollection;
 class UGeometryCollectionComponent;
 class UStaticMeshComponent;
+class UShatterBreakableComponent;
 class UShatterBudgetSubsystem;
 class UShatterFreezeSubsystem;
 class UShatterPoolSubsystem;
@@ -18,6 +19,7 @@ struct FStreamableHandle;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnShatterDamagedSignature, const FShatterHit&, Hit, float, IntegrityLeft);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnShatterBrokenSignature, const FShatterHit&, Hit);
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnShatterReadySignature, UShatterBreakableComponent*);
 
 UCLASS(Blueprintable, ClassGroup = (ShatterSmith), meta = (BlueprintSpawnableComponent))
 class SHATTERSMITH_API UShatterBreakableComponent : public UActorComponent
@@ -88,6 +90,9 @@ public:
 
 	UPROPERTY(BlueprintAssignable)
 	FOnShatterBrokenSignature OnBroken;
+
+	// every breakable calls it on begin play, effects module adds the ability system there
+	static FOnShatterReadySignature OnReady;
 
 private:
 	UFUNCTION()

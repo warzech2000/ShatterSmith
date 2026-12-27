@@ -21,6 +21,8 @@
 
 DECLARE_CYCLE_STAT(TEXT("Break"), STAT_ShatterBreak, STATGROUP_ShatterSmith);
 
+FOnShatterReadySignature UShatterBreakableComponent::OnReady;
+
 UShatterBreakableComponent::UShatterBreakableComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
@@ -56,6 +58,8 @@ void UShatterBreakableComponent::BeginPlay()
 		//todo root proxy uses this too until it's done
 		GetWorld()->GetTimerManager().SetTimer(StreamTimer, this, &UShatterBreakableComponent::CheckPreloadDistance, 1.f, true, FMath::FRandRange(0.1f, 1.f));
 	}
+
+	OnReady.Broadcast(this);
 }
 
 void UShatterBreakableComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)

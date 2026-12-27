@@ -8,6 +8,7 @@
 class UAbilitySystemComponent;
 class UGameplayEffect;
 class UShatterBreakableComponent;
+struct FGameplayEffectSpec;
 
 UCLASS()
 class SHATTERSMITHEFFECTS_API UShatterEffectLibrary : public UBlueprintFunctionLibrary
@@ -22,4 +23,10 @@ public:
 	// for set by caller values or when there is no hit result, the same spec can be used on more breakables
 	UFUNCTION(BlueprintCallable, Category = "ShatterSmith")
 	static bool ApplyEffectSpecToBreakable(const FGameplayEffectSpecHandle& Spec, UShatterBreakableComponent* Breakable, FVector Location, FVector Direction);
+
+	// both paths end here, with and without an ability system on the breakable
+	static void SendHit(UShatterBreakableComponent* Breakable, const FGameplayEffectSpec& Spec, const FHitResult& HitResult, float Damage, float StrainScale);
+
+private:
+	static bool ApplySpec(const FGameplayEffectSpecHandle& Spec, UShatterBreakableComponent* Breakable, const FHitResult& HitResult);
 };
