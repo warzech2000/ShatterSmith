@@ -121,6 +121,14 @@ struct SHATTERSMITH_API FShatterHit
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit", meta = (EditCondition = "bUseForce"))
 	FShatterForce Force;
+
+	// sound and vfx for this hit, only the effects module plays them. Empty = nothing
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit", meta = (Categories = "GameplayCue"))
+	FGameplayTag HitCue;
+
+	// only used when this is the hit that breaks it
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit", meta = (Categories = "GameplayCue"))
+	FGameplayTag BreakCue;
 };
 
 USTRUCT(BlueprintType)

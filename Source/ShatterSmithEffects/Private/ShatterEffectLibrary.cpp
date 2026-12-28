@@ -5,6 +5,7 @@
 #include "ShatterEffectData.h"
 #include "ShatterGameplayEffectComponent.h"
 #include "Breakable/ShatterBreakableComponent.h"
+#include "Settings/ShatterFractureSettings.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
 #include "Components/StaticMeshComponent.h"
@@ -12,6 +13,8 @@
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/Pawn.h"
+#include "GameplayCueManager.h"
 #include "GameplayEffect.h"
 #include "GameplayEffectAggregator.h"
 
@@ -79,6 +82,44 @@ int32 UShatterEffectLibrary::ApplyEffectInRadius(UAbilitySystemComponent* Source
 		if (ApplyEffectSpecToBreakable(Spec, Breakable, Location, direction)) count++;
 	}
 	return count;
+}
+
+FGameplayTag UShatterEffectLibrary::GetCueMaterial(const FGameplayCueParameters& Parameters)
+{
+	FGameplayTag root = FGameplayTag::RequestGameplayTag(TEXT("Shatter.Material"));
+	for (const FGameplayTag& tag : Parameters.AggregatedTargetTags)
+	{
+		if (tag.MatchesTag(root)) return tag;
+	}
+	return FGameplayTag();
+}
+
+void UShatterEffectLibrary::PlayCue(UShatterBreakableComponent* Breakable, FGameplayTag Cue, const FShatterHit& Hit, FVector Location)
+{
+	if (!Breakable || !Cue.IsValid()) return;
+
+	// no hit result in here, cues would use its impact point and that's the middle of the explosion
+	FGameplayCueParameters Params;
+	Params.Location = Location;
+	Params.Normal = -Hit.Direction;
+	Params.RawMagnitude = Hit.Damage;
+	Params.NormalizedMagnitude = FMath::Clamp(Hit.Damage / FMath::Max(Breakable->MaxIntegrity, 1.f), 0.f, 1.f);
+
+	// projectiles know who shot them
+	AActor* Causer = Hit.Instigator;
+	Params.EffectCauser = Causer;
+	Params.Instigator = Causer;
+	if (Causer && Causer->GetInstigator()) Params.Instigator = Causer->GetInstigator();
+
+	// same fallback as the damage multipliers, no material class means the default one
+	auto Settings = UShatterFractureSettings::Get();
+	FGameplayTag material = Breakable->MaterialClass;
+	if (!Settings->MaterialClasses.Contains(material)) material = Settings->DefaultMaterialClass;
+	if (material.IsValid()) Params.AggregatedTargetTags.AddTag(material);
+	if (Hit.Effect.IsValid()) Params.AggregatedSourceTags.AddTag(Hit.Effect);
+
+	//todo has to be replicated for multiplayer
+	UGameplayCueManager::ExecuteGameplayCue_NonReplicated(Breakable->GetOwner(), Cue, Params);
 }
 
 void UShatterEffectLibrary::SendHit(UShatterBreakableComponent* Breakable, const FGameplayEffectSpec& Spec, const FHitResult& HitResult, float Damage, float StrainScale)

@@ -20,6 +20,7 @@ struct FStreamableHandle;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnShatterDamagedSignature, const FShatterHit&, Hit, float, IntegrityLeft);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnShatterBrokenSignature, const FShatterHit&, Hit);
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnShatterReadySignature, UShatterBreakableComponent*);
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnShatterAnyHitSignature, UShatterBreakableComponent*, const FShatterHit&);
 
 UCLASS(Blueprintable, ClassGroup = (ShatterSmith), meta = (BlueprintSpawnableComponent))
 class SHATTERSMITH_API UShatterBreakableComponent : public UActorComponent
@@ -93,6 +94,10 @@ public:
 
 	// every breakable calls it on begin play, effects module adds the ability system there
 	static FOnShatterReadySignature OnReady;
+
+	// same as OnDamaged and OnBroken but for all breakables at once, so nothing has to be bound on each one
+	static FOnShatterAnyHitSignature OnAnyDamaged;
+	static FOnShatterAnyHitSignature OnAnyBroken;
 
 private:
 	UFUNCTION()

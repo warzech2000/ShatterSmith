@@ -14,6 +14,8 @@ FShatterHit UShatterEffectData::MakeHit(FVector Location, FVector Direction, AAc
 	Hit.Instigator = Instigator;
 	Hit.bUseForce = true;
 	Hit.Force = Force;
+	Hit.HitCue = HitCue;
+	Hit.BreakCue = BreakCue;
 	return Hit;
 }
 

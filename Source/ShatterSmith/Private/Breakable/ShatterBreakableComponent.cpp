@@ -22,6 +22,8 @@
 DECLARE_CYCLE_STAT(TEXT("Break"), STAT_ShatterBreak, STATGROUP_ShatterSmith);
 
 FOnShatterReadySignature UShatterBreakableComponent::OnReady;
+FOnShatterAnyHitSignature UShatterBreakableComponent::OnAnyDamaged;
+FOnShatterAnyHitSignature UShatterBreakableComponent::OnAnyBroken;
 
 UShatterBreakableComponent::UShatterBreakableComponent()
 {
@@ -120,6 +122,9 @@ void UShatterBreakableComponent::ApplyHit(const FShatterHit& Hit)
 	if (scaledHit.Damage <= 0.f) return;
 
 	Integrity = FMath::Max(Integrity - scaledHit.Damage, 0.f);
+
+	// before OnDamaged, someone can break or destroy it in there
+	OnAnyDamaged.Broadcast(this, scaledHit);
 	OnDamaged.Broadcast(scaledHit, Integrity);
 
 	if (Integrity > 0.f) return;
@@ -248,6 +253,7 @@ void UShatterBreakableComponent::Break(const FShatterHit& Hit)
 		GetWorld()->GetTimerManager().SetTimerForNextTick(FieldDelegate);
 	}
 
+	OnAnyBroken.Broadcast(this, Hit);
 	OnBroken.Broadcast(Hit);
 }
 

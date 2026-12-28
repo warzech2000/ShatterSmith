@@ -1,6 +1,7 @@
 #include "ShatterGameplayEffects.h"
 
 #include "ShatterAttributeSet.h"
+#include "ShatterEffectTags.h"
 #include "ShatterGameplayEffectComponent.h"
 #include "ShatterTags.h"
 
@@ -14,6 +15,9 @@ UShatterKineticData::UShatterKineticData()
 	Force.Falloff = EShatterFalloff::Linear;
 	Force.PushMode = EShatterPushMode::HitDirection;
 	Force.PieceVelocity = 500.f;
+
+	HitCue = ShatterEffectTags::GameplayCue_Kinetic_Hit;
+	BreakCue = ShatterEffectTags::GameplayCue_Kinetic_Break;
 }
 
 UShatterExplosiveData::UShatterExplosiveData()
@@ -26,6 +30,9 @@ UShatterExplosiveData::UShatterExplosiveData()
 	Force.PushMode = EShatterPushMode::Outward;
 	Force.PieceVelocity = 1000.f;
 	Force.CrumbleChance = 0.25f;
+
+	HitCue = ShatterEffectTags::GameplayCue_Explosive_Hit;
+	BreakCue = ShatterEffectTags::GameplayCue_Explosive_Break;
 }
 
 static FGameplayModifierInfo MakeDamage(float Damage)
