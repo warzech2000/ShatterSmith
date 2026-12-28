@@ -7,7 +7,10 @@
 #include "Breakable/ShatterBreakableComponent.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/HitResult.h"
+#include "Engine/OverlapResult.h"
+#include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "GameplayEffect.h"
 #include "GameplayEffectAggregator.h"
@@ -39,6 +42,45 @@ bool UShatterEffectLibrary::ApplyEffectSpecToBreakable(const FGameplayEffectSpec
 	return ApplySpec(Spec, Breakable, HitResult);
 }
 
+int32 UShatterEffectLibrary::ApplyEffectInRadius(UAbilitySystemComponent* SourceASC, TSubclassOf<UGameplayEffect> EffectClass, FVector Location, float Level)
+{
+	if (!SourceASC || !EffectClass || !SourceASC->GetWorld()) return 0;
+
+	const UShatterEffectData* Data = UShatterGameplayEffectComponent::FindData(EffectClass.GetDefaultObject());
+	if (!Data) return 0;
+
+	if (Data->Radius <= 0.f)
+	{
+		UE_LOG(LogShatterEffects, Warning, TEXT("%s has no radius in its effect data, can't use it for an area"), *GetNameSafe(EffectClass));
+		return 0;
+	}
+
+	//todo walls don't block it yet, and pieces that are already broken don't move
+	TArray<FOverlapResult> Overlaps;
+	SourceASC->GetWorld()->OverlapMultiByObjectType(Overlaps, Location, FQuat::Identity, FCollisionObjectQueryParams::AllObjects, FCollisionShape::MakeSphere(Data->Radius));
+
+	FGameplayEffectSpecHandle Spec = SourceASC->MakeOutgoingSpec(EffectClass, Level, SourceASC->MakeEffectContext());
+	int32 count = 0;
+
+	for (const FOverlapResult& overlap : Overlaps)
+	{
+		// actor can be gone already if breaking the previous one did something
+		AActor* Target = overlap.GetActor();
+		if (!Target) continue;
+
+		auto Breakable = Target->FindComponentByClass<UShatterBreakableComponent>();
+		if (!Breakable || Breakable->IsBroken()) continue;
+
+		// only the mesh counts, triggers can be a lot bigger
+		auto Mesh = Target->FindComponentByClass<UStaticMeshComponent>();
+		if (!Mesh || overlap.GetComponent() != Mesh) continue;
+
+		FVector direction = (Mesh->Bounds.Origin - Location).GetSafeNormal();
+		if (ApplyEffectSpecToBreakable(Spec, Breakable, Location, direction)) count++;
+	}
+	return count;
+}
+
 void UShatterEffectLibrary::SendHit(UShatterBreakableComponent* Breakable, const FGameplayEffectSpec& Spec, const FHitResult& HitResult, float Damage, float StrainScale)
 {
 	// most hits have a trace, overlaps don't
@@ -52,6 +94,17 @@ void UShatterEffectLibrary::SendHit(UShatterBreakableComponent* Breakable, const
 	{
 		Hit = Data->MakeHit(HitResult.ImpactPoint, direction, Causer);
 		Hit.Force.Strain *= FMath::Max(StrainScale, 0.f);
+
+		// further from the hit = less damage, same falloff as strain and push
+		AActor* Owner = Breakable->GetOwner();
+		UStaticMeshComponent* Mesh = Owner ? Owner->FindComponentByClass<UStaticMeshComponent>() : nullptr;
+		if (Mesh && Data->Radius > 0.f && Data->Force.Falloff != EShatterFalloff::None)
+		{
+			float distance = FMath::Sqrt(Mesh->Bounds.GetBox().ComputeSquaredDistanceToPoint(HitResult.ImpactPoint));
+			float amount = FMath::Clamp(1.f - distance / Data->Radius, 0.f, 1.f);
+			if (Data->Force.Falloff == EShatterFalloff::Squared) amount *= amount;
+			Damage *= amount;
+		}
 	}
 	else
 	{

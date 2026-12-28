@@ -24,6 +24,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ShatterSmith")
 	static bool ApplyEffectSpecToBreakable(const FGameplayEffectSpecHandle& Spec, UShatterBreakableComponent* Breakable, FVector Location, FVector Direction);
 
+	// explosions, hits every breakable inside the radius from the effect data. Returns how many it hit
+	UFUNCTION(BlueprintCallable, Category = "ShatterSmith")
+	static int32 ApplyEffectInRadius(UAbilitySystemComponent* SourceASC, TSubclassOf<UGameplayEffect> EffectClass, FVector Location, float Level = 1.f);
+
 	// both paths end here, with and without an ability system on the breakable
 	static void SendHit(UShatterBreakableComponent* Breakable, const FGameplayEffectSpec& Spec, const FHitResult& HitResult, float Damage, float StrainScale);
 
